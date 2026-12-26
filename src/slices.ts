@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { loadConfig, type WorkflowConfig } from "./config.js";
-import { collectChanges, findRepoRoot, git, headCommit, withGitLock } from "./git.js";
+import { collectChanges, findRepoRoot, git, headCommit, NOISE_DIRS, NOISE_FILES, withGitLock } from "./git.js";
 import { ensureGitignore } from "./init.js";
 import { createPlan, loadPlanFile, resolveArchitectRoute, PLAN_PATH, type Plan, type PlanSlice } from "./plan.js";
 import { executeLoop, resolveRouting, RunError, slugify, type LoopContext, type RunOptions, type RunReport, type SliceReport } from "./run.js";
@@ -116,8 +116,8 @@ function runExtraVerify(workdir: string, commands: string[] | undefined): string
 
 function checkpoint(workdir: string, slice: PlanSlice): string | null {
   git(workdir, ["add", "-A"]);
-  // Keep runtime artifacts out of checkpoint commits even when they are not gitignored.
-  git(workdir, ["reset", "-q", "--", ".workflow/plan.json", ".workflow/state.json", ".workflow/progress.md", ".workflow/run-report.json", ".workflow/run-report.md", ".workflow/last-receipt.json", ".workflow/red-proof.json", ".workflow/telemetry.jsonl", ".workflow/e2e-server.log", ".workflow/pr-body.md"], true);
+  // Keep runtime artifacts (including .workflow/prompts and .workflow/worktrees) out of checkpoint commits.
+  git(workdir, ["reset", "-q", "--", ...NOISE_FILES, ...NOISE_DIRS], true);
   const staged = git(workdir, ["diff", "--cached", "--quiet"], true);
   if (staged.code === 0) return headCommit(workdir);
   const msg = ` sev(${slice.id}): ${slice.title} `.trim();

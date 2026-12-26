@@ -100,6 +100,7 @@ export interface CycleRecord {
     verdict: ReviewVerdict;
     mode?: "single" | "panel";
     reviewers?: ReviewerRecord[];
+    modifiedWorkingTree?: boolean;
   } | null;
 }
 
@@ -646,6 +647,13 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
     cycles.push(record);
     progressLine(opts, `${scope} · implement finished (exit ${impl.exitCode ?? "null"}, ${impl.durationMs}ms)`);
 
+    if (impl.exitCode !== 0 || impl.timedOut) {
+      const implFail = `implement adapter ${impl.timedOut ? "timed out" : `exited ${impl.exitCode ?? "null"}`}${impl.stderr.trim() ? `: ${clip(impl.stderr.trim(), 800)}` : ""}`;
+      failures = [implFail];
+      progressLine(opts, `${scope} · implement failed (${impl.timedOut ? "timeout" : `exit ${impl.exitCode ?? "null"}`}); skipping verify`);
+      continue;
+    }
+
     const verifyStart = Date.now();
     let v = verify({
       cwd: workdir,
@@ -656,9 +664,19 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
     });
     lastReceipt = v.receipt;
     const vFailures = v.exitCode === 0 ? [] : summarizeVerifyFailures(v.receipt);
-    if (impl.exitCode !== 0) vFailures.unshift(`implement adapter exited ${impl.exitCode ?? "null"}${impl.stderr.trim() ? `: ${clip(impl.stderr.trim(), 800)}` : ""}`);
-    record.verify = { exitCode: v.exitCode, status: v.receipt.status, failures: vFailures };
-    progressLine(opts, `${scope} · verify ${v.exitCode === 0 ? "passed" : `failed (${v.receipt.status}, exit ${v.exitCode})`} (${Date.now() - verifyStart}ms)`);
+    const emptyDiff = v.receipt.changedFiles.length === 0;
+    if (emptyDiff) {
+      vFailures.unshift("implement phase produced no code changes");
+    }
+    record.verify = {
+      exitCode: emptyDiff && v.exitCode === 0 ? 1 : v.exitCode,
+      status: emptyDiff && v.exitCode === 0 ? "empty_diff" : v.receipt.status,
+      failures: vFailures,
+    };
+    progressLine(
+      opts,
+      `${scope} · verify ${record.verify.exitCode === 0 ? "passed" : `failed (${record.verify.status}, exit ${record.verify.exitCode})`} (${Date.now() - verifyStart}ms)`,
+    );
 
     if (v.exitCode === 3) {
       status = "needs_human_approval";
@@ -666,7 +684,7 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
       reason = `verify reported a high-risk change: ${v.receipt.riskReasons.join("; ")}`;
       break;
     }
-    if (v.exitCode !== 0) {
+    if (v.exitCode !== 0 || emptyDiff) {
       failures = vFailures;
       continue;
     }
@@ -747,23 +765,17 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
       reviewers: reviewerRecords,
     };
 
-    // The reviewer must not change code; if it did, re-verify before accepting.
+    // The reviewer must never modify code; any working-tree change during review rejects the cycle.
     const after = collectChanges(workdir, verifyBase).diffSha256;
+    if (after !== v.receipt.diffSha256) {
+      const tamperIssue = "review phase modified the working tree (violates separation of builder and reviewer)";
+      verdict.approved = false;
+      verdict.criticalIssues = [tamperIssue, ...verdict.criticalIssues];
+      verdict.summary = `rejected: ${tamperIssue}`;
+      record.review.modifiedWorkingTree = true;
+      progressLine(opts, `${scope} · review rejected: working tree modified during review`);
+    }
     if (verdict.approved && verdict.criticalIssues.length === 0) {
-      if (after !== v.receipt.diffSha256) {
-        const again = verify({ cwd: workdir, base: verifyBase, ackHighRisk: opts.ackHighRisk, previewUrl: opts.previewUrl, screenshots: opts.screenshots });
-        lastReceipt = again.receipt;
-        if (again.exitCode !== 0) {
-          failures = ["the review phase modified the working tree and verification no longer passes", ...summarizeVerifyFailures(again.receipt)];
-          if (again.exitCode === 3) {
-            status = "needs_human_approval";
-            exitCode = 3;
-            reason = "review phase introduced a high-risk change";
-            break;
-          }
-          continue;
-        }
-      }
       status = "passed";
       exitCode = 0;
       reason = `verified and approved by adversarial review on cycle ${cycle}`;

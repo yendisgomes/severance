@@ -21,7 +21,7 @@ export function readRedProof(root: string): RedProof | null {
   if (!existsSync(file)) return null;
   try {
     const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<RedProof>;
-    if (typeof raw.command !== "string" || typeof raw.exitCode !== "number" || raw.exitCode === 0) return null;
+    if (typeof raw.command !== "string" || typeof raw.exitCode !== "number" || raw.exitCode === 0 || raw.exitCode === 126 || raw.exitCode === 127) return null;
     return {
       timestamp: typeof raw.timestamp === "string" ? raw.timestamp : "",
       head: typeof raw.head === "string" ? raw.head : null,
@@ -71,6 +71,15 @@ export function recordRed(cwd: string, command: string): RecordRedResult {
       recorded: false,
       exitCode: 1,
       message: `\`${command}\` did not exit normally${res.signal ? ` (signal ${res.signal})` : ""}; cannot record a red proof.`,
+      output,
+    };
+  }
+  if (res.status === 126 || res.status === 127) {
+    const why = res.status === 127 ? "command not found" : "command not executable";
+    return {
+      recorded: false,
+      exitCode: 1,
+      message: `red proof command did not run a failing test (exit ${res.status}: ${why}): \`${command}\`.`,
       output,
     };
   }

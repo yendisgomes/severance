@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 export interface Detection {
@@ -7,10 +7,51 @@ export interface Detection {
   verifyCommands: string[];
 }
 
-export const PLACEHOLDER_COMMAND = 'echo "sev: no verification command detected; edit verifyCommands in workflow.config.json" && exit 1';
+export const PLACEHOLDER_COMMAND = 'echo "sev: no verification command detected; configure verifyCommands in a committed workflow.config.json before running sev" && exit 1';
+
+const PY_TEST_FILE = /^(test_.*\.py|.*_test\.py)$/;
+const SKIP_DIRS = new Set([".git", "node_modules", ".venv", "venv", "__pycache__", ".workflow", "dist", "build"]);
 
 function exists(dir: string, rel: string): boolean {
   return existsSync(path.join(dir, rel));
+}
+
+function hasPythonTestFilesIn(dir: string, depth: number): boolean {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  for (const e of entries) {
+    if (e.isFile() && PY_TEST_FILE.test(e.name)) return true;
+  }
+  if (depth <= 0) return false;
+  for (const e of entries) {
+    if (e.isDirectory() && !SKIP_DIRS.has(e.name)) {
+      if (hasPythonTestFilesIn(path.join(dir, e.name), depth - 1)) return true;
+    }
+  }
+  return false;
+}
+
+function hasPythonTestFiles(dir: string): boolean {
+  // Check root for test_*.py / *_test.py
+  let rootEntries;
+  try {
+    rootEntries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  for (const e of rootEntries) {
+    if (e.isFile() && PY_TEST_FILE.test(e.name)) return true;
+  }
+  // Check tests/ and test/ directories (up to 3 levels deep)
+  for (const sub of ["tests", "test"]) {
+    const subDir = path.join(dir, sub);
+    if (existsSync(subDir) && hasPythonTestFilesIn(subDir, 3)) return true;
+  }
+  return false;
 }
 
 function detectPackageManager(dir: string): string {
@@ -58,6 +99,9 @@ export function detectStack(dir: string): Detection {
   if (exists(dir, "pytest.ini") || /\[tool\.pytest/.test(pyproject) || exists(dir, "pyproject.toml") || exists(dir, "setup.py") || exists(dir, "requirements.txt")) {
     stacks.push("python");
     verifyCommands.push("pytest");
+  } else if (hasPythonTestFiles(dir)) {
+    stacks.push("python (unittest)");
+    verifyCommands.push("python3 -m unittest discover");
   }
 
   if (exists(dir, "go.mod")) {

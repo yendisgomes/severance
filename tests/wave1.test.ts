@@ -40,6 +40,13 @@ function setConfig(dir: string, patch: Record<string, unknown>): void {
     else cfg[k] = v;
   }
   write(dir, "workflow.config.json", JSON.stringify(cfg, null, 2) + "\n");
+  const hasHead = spawnSync("git", ["rev-parse", "--verify", "-q", "HEAD"], { cwd: dir }).status === 0;
+  if (hasHead) {
+    git(dir, ["add", "workflow.config.json"]);
+    if (spawnSync("git", ["diff", "--cached", "--quiet", "--", "workflow.config.json"], { cwd: dir }).status !== 0) {
+      git(dir, ["commit", "-q", "-m", "test: update workflow.config.json", "--", "workflow.config.json"]);
+    }
+  }
 }
 
 const PASS = "node -e \"process.exit(0)\"";
@@ -489,6 +496,7 @@ test("specialists: explicit roles are not duplicated, autoSpecialists false disa
     const cfg = readJson(dir, "workflow.config.json");
     delete cfg.runner.autoSpecialists;
     write(dir, "workflow.config.json", JSON.stringify(cfg, null, 2));
+    git(dir, ["commit", "-q", "-m", "drop autoSpecialists", "--", "workflow.config.json"]);
     res = cli(dir, ["run", "Add login", "--ack-high-risk", "--json"]);
     reviewers = JSON.parse(res.stdout).cycles[0].review.reviewers;
     assert.equal(reviewers.length, 1);

@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { detectStack } from "./detect.js";
+import { git } from "./git.js";
 
 export interface VisualEvidenceConfig {
   enabled: boolean;
@@ -298,12 +299,33 @@ export function loadConfigWithSource(root: string): LoadedConfig {
   return { config: loadConfig(root), source: "file" };
 }
 
+/**
+ * Load workflow.config.json from the git base commit (preventing an implementer from
+ * weakening verifyCommands or guards in the working tree). Falls back to loadConfigWithSource
+ * only when the repository has no commits yet (base === null).
+ */
+export function loadConfigAtBase(root: string, base: string | null): LoadedConfig {
+  if (base === null) return loadConfigWithSource(root);
+  const res = git(root, ["show", `${base}:${CONFIG_FILE}`], true);
+  if (res.code === 0) {
+    return { config: parseConfigJson(res.stdout.toString("utf8")), source: "file" };
+  }
+  // Absent at base commit: use inferred defaults, never an untracked working-tree config.
+  const config = cloneDefaults();
+  config.verifyCommands = [...detectStack(root).verifyCommands];
+  return { config, source: "inferred" };
+}
+
 export function loadConfig(root: string): WorkflowConfig {
   const file = path.join(root, CONFIG_FILE);
   if (!existsSync(file)) return loadConfigWithSource(root).config;
+  return parseConfigJson(readFileSync(file, "utf8"));
+}
+
+export function parseConfigJson(text: string): WorkflowConfig {
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(file, "utf8"));
+    raw = JSON.parse(text);
   } catch (err) {
     throw new ConfigError(`${CONFIG_FILE} is not valid JSON: ${(err as Error).message}`);
   }

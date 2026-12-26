@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { loadConfigWithSource, type ConfigSource, type WorkflowConfig } from "./config.js";
+import { CONFIG_FILE, loadConfigAtBase, type ConfigSource, type WorkflowConfig } from "./config.js";
 import { matchesAny } from "./glob.js";
 import {
   addedLinesByFile,
@@ -130,8 +130,20 @@ const OUTPUT_LIMIT = 4000;
 const COMMAND_TIMEOUT_MS = 30 * 60 * 1000;
 
 const TEST_FILE = /(^|\/)(tests?|__tests__|spec)\/|\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]+\.py$|_test\.(py|go|rb|rs)$|(^|\/)[^/]+_spec\.rb$|(^|\/)[^/]*Test\.java$/;
-const WEAKENING = [/\.skip\b/, /\.only\b/, /\bxit\s*\(/, /\bxtest\s*\(/, /\bxdescribe\s*\(/];
-const ASSERTION = /\bexpect\s*\(|\bassert\w*\s*\(|\bassert\.|\bt\.assert\b|\bassertEquals\b|\bassert_\w+\s*\(|\bshould\b|\.to(Be|Equal|Throw|Have|Match|Contain)\w*\s*\(/;
+const WEAKENING = [
+  /\.skip\b/,
+  /\.only\b/,
+  /\bxit\s*\(/,
+  /\bxtest\s*\(/,
+  /\bxdescribe\s*\(/,
+  /@pytest\.mark\.(skip|skipif|xfail)\b/,
+  /@unittest\.(skip|skipIf|skipUnless|expectedFailure)\b/,
+  /\bpytest\.(skip|xfail)\s*\(/,
+  /\bself\.skipTest\s*\(/,
+  /#\[ignore\b/,
+  /\b[tb]\.Skip(f|Now)?\s*\(/,
+];
+const ASSERTION = /^\s*assert\s+\S|\bexpect\s*\(|\bassert\w*!?\s*\(|\bassert\.|\bt\.assert\b|\bassertEquals\b|\bassert_\w+\s*\(|\bshould\b|\.to(Be|Equal|Throw|Have|Match|Contain)\w*\s*\(/;
 const TEST_CASE = /(^|[^\w.])(it|test|specify)\s*(\.(each|concurrent|sequential))?\s*[(<]|^\s*(async\s+)?def\s+test\w*\s*\(|^\s*func\s+Test\w*\s*\(|#\[test\]|@Test\b/;
 const MANIFEST = /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.toml|Cargo\.lock|go\.mod|go\.sum|pyproject\.toml|requirements\.txt|Gemfile|Gemfile\.lock|Dockerfile|docker-compose\.ya?ml|\.github\/workflows\/.*)$/;
 const MEDIUM_FILE_COUNT = 10;
@@ -354,13 +366,25 @@ export function collectVisualEvidence(root: string, opts: VerifyOptions, cfg: Wo
 
 export function verify(opts: VerifyOptions): { receipt: Receipt; exitCode: number; root: string } {
   const root = findRepoRoot(opts.cwd);
-  const { config: cfg, source: configSource } = loadConfigWithSource(root);
-  const visualEvidence = collectVisualEvidence(root, opts, cfg);
   const changes = collectChanges(root, opts.base);
+  const { config: cfg, source: configSource } = loadConfigAtBase(root, changes.head ? changes.base : null);
+  const visualEvidence = collectVisualEvidence(root, opts, cfg);
 
   const red = evaluateRedProof(root, cfg);
+  const protectedPaths = checkProtectedPaths(changes.files, cfg);
+  if (changes.head !== null) {
+    const configTouched = changes.files.find((f) => f.path === CONFIG_FILE || f.oldPath === CONFIG_FILE);
+    if (configTouched && !protectedPaths.violations.some((v) => v.file === CONFIG_FILE)) {
+      protectedPaths.violations.push({
+        file: CONFIG_FILE,
+        rule: "configImmutability",
+        detail: `${CONFIG_FILE} was ${configTouched.status} relative to ${changes.base}; verification config cannot be altered by the change under test`,
+      });
+      protectedPaths.ok = false;
+    }
+  }
   const guards = {
-    protectedPaths: checkProtectedPaths(changes.files, cfg),
+    protectedPaths,
     testDeletion: checkTestDeletion(changes.files, cfg),
     testWeakening: checkTestWeakening(root, changes.files, changes.trackedDiff, cfg),
     redProof: red.guard,

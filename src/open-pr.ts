@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { findRepoRoot, git } from "./git.js";
+import { collectChanges, findRepoRoot, git, headCommit, NOISE_DIRS, NOISE_FILES, resolveCommit } from "./git.js";
 import { prSummary } from "./pr-summary.js";
 import { shellQuote } from "./adapters.js";
 
@@ -28,6 +28,7 @@ export interface OpenPrResult {
   base: string | null;
   title: string;
   draft: boolean;
+  committed: boolean;
   pushed: boolean;
   prUrl: string | null;
   bodyFile: string;
@@ -49,6 +50,19 @@ function defaultTitle(dir: string, branch: string): string {
   return subject || branch;
 }
 
+function findComparisonBase(repoRoot: string, workdir: string, branch: string, explicitBase?: string): string | null {
+  if (explicitBase && resolveCommit(workdir, explicitBase)) return explicitBase;
+  if (path.resolve(workdir) !== path.resolve(repoRoot)) {
+    const rootHead = headCommit(repoRoot);
+    if (rootHead) return rootHead;
+  }
+  for (const candidate of ["origin/HEAD", "main", "master"]) {
+    if (candidate === branch) continue;
+    if (resolveCommit(workdir, candidate)) return candidate;
+  }
+  return null;
+}
+
 export function openPr(opts: OpenPrOptions): OpenPrResult {
   const repoRoot = findRepoRoot(opts.cwd);
   const workdir = opts.workdir ?? opts.cwd;
@@ -61,6 +75,11 @@ export function openPr(opts: OpenPrOptions): OpenPrResult {
   mkdirSync(path.dirname(bodyAbs), { recursive: true });
   writeFileSync(bodyAbs, summary.markdown);
 
+  const uncommitted = collectChanges(workdir);
+  const hasUncommitted = uncommitted.files.length > 0;
+  const commitMsg = title.startsWith("sev:") ? title : `sev: ${title}`;
+  const commitLine = `git add -A -- . ':!.workflow' && git commit -m ${shellQuote(commitMsg)}`;
+
   const ghCmd = opts.ghCmd ?? process.env.AW_GH_CMD ?? "gh";
   const ghArgs = ["pr", "create", ...(draft ? ["--draft"] : []), "--title", title, "--body-file", bodyAbs, "--head", branch];
   if (opts.base) ghArgs.push("--base", opts.base);
@@ -68,16 +87,22 @@ export function openPr(opts: OpenPrOptions): OpenPrResult {
   const pushLine = `git push -u origin ${shellQuote(branch)}`;
   const wantPush = opts.push !== false && !opts.dryRun;
 
+  const commands: string[] = [];
+  if (hasUncommitted) commands.push(commitLine);
+  if (opts.push !== false && !opts.dryRun) commands.push(pushLine);
+  commands.push(ghLine);
+
   const result: OpenPrResult = {
     status: "failed",
     branch,
     base: opts.base ?? null,
     title,
     draft,
+    committed: false,
     pushed: false,
     prUrl: null,
     bodyFile: bodyRel,
-    commands: [...(opts.push === false || opts.dryRun ? [] : [pushLine]), ghLine],
+    commands,
     error: null,
     exitCode: 1,
   };
@@ -88,8 +113,38 @@ export function openPr(opts: OpenPrOptions): OpenPrResult {
     return result;
   }
 
+  if (hasUncommitted) {
+    const add = git(workdir, ["add", "-A"], true);
+    if (add.code !== 0) {
+      result.error = `git add failed: ${add.stderr.trim() || "exit " + add.code}`;
+      return result;
+    }
+    git(workdir, ["reset", "-q", "--", ...NOISE_FILES, ...NOISE_DIRS], true);
+    const staged = git(workdir, ["diff", "--cached", "--quiet"], true);
+    if (staged.code !== 0) {
+      let commit = git(workdir, ["-c", "commit.gpgsign=false", "commit", "-q", "-m", commitMsg], true);
+      if (commit.code !== 0) {
+        commit = git(workdir, ["-c", "commit.gpgsign=false", "-c", "user.name=severance", "-c", "user.email=severance@localhost", "commit", "-q", "-m", commitMsg], true);
+      }
+      if (commit.code !== 0) {
+        result.error = `git commit failed: ${commit.stderr.trim() || commit.stdout.toString().trim() || "exit " + commit.code}`;
+        return result;
+      }
+      result.committed = true;
+    }
+  }
+
+  const compareBase = findComparisonBase(repoRoot, workdir, branch, opts.base);
+  if (compareBase) {
+    const ahead = git(workdir, ["rev-list", "--count", `${compareBase}..HEAD`], true);
+    if (ahead.code === 0 && Number(ahead.stdout.toString().trim()) === 0) {
+      result.error = `branch "${branch}" has no commits ahead of ${compareBase}; refusing to open an empty PR`;
+      return result;
+    }
+  }
+
   if (wantPush) {
-    const push = spawnSync("git", ["push", "-u", "origin", branch], { cwd: repoRoot, encoding: "utf8", timeout: 5 * 60 * 1000 });
+    const push = spawnSync("git", ["push", "-u", "origin", branch], { cwd: workdir, encoding: "utf8", timeout: 5 * 60 * 1000 });
     if (push.status !== 0) {
       result.error = `git push failed: ${(push.stderr ?? "").trim() || push.error?.message || "exit " + push.status}`;
       return result;
@@ -120,6 +175,7 @@ export function formatOpenPr(r: OpenPrResult): string {
     lines.push("dry run: nothing pushed and no PR created. Commands that would run:");
     for (const c of r.commands) lines.push(`  ${c}`);
   }
+  if (r.committed) lines.push("committed: yes");
   if (r.pushed) lines.push("pushed: yes");
   if (r.prUrl) lines.push(`pr: ${r.prUrl}`);
   if (r.error) lines.push(`error: ${r.error}`);

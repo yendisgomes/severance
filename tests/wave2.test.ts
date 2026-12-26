@@ -37,6 +37,13 @@ function setConfig(dir: string, patch: Record<string, unknown>): void {
   const cfg = readJson(dir, "workflow.config.json");
   Object.assign(cfg, patch);
   write(dir, "workflow.config.json", JSON.stringify(cfg, null, 2) + "\n");
+  const hasHead = spawnSync("git", ["rev-parse", "--verify", "-q", "HEAD"], { cwd: dir }).status === 0;
+  if (hasHead) {
+    git(dir, ["add", "workflow.config.json"]);
+    if (spawnSync("git", ["diff", "--cached", "--quiet", "--", "workflow.config.json"], { cwd: dir }).status !== 0) {
+      git(dir, ["commit", "-q", "-m", "test: update workflow.config.json", "--", "workflow.config.json"]);
+    }
+  }
 }
 
 const PASS = "node -e \"process.exit(0)\"";
@@ -439,7 +446,6 @@ test("verifyScope affected runs only touched package verify commands", () => {
         { name: "b", path: "packages/b", verifyCommands: ["node -e \"require('fs').writeFileSync('b-ran.txt','1')\""] },
       ],
     });
-    git(dir, ["commit", "-q", "-am", "config"]);
     write(dir, "packages/a/index.js", "module.exports = 2;\n");
     const res = cli(dir, ["verify", "--json"]);
     assert.equal(res.code, 0, res.stdout + res.stderr);

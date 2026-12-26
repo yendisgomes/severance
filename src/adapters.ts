@@ -25,8 +25,8 @@ export function appendExtraArgs(command: string, extraArgs: readonly string[] | 
   if (!extraArgs || extraArgs.length === 0) return command;
   const extra = extraArgs.map(shellQuote).join(" ");
   const tail = /(\s-)?(\s<\s"\$AW_PROMPT_FILE")\s*$/;
-  if (tail.test(command)) return command.replace(tail, (_m, dash: string | undefined, redir: string) => ` \${extra}\${dash ?? ""}\${redir}`);
-  return `\${command} \${extra}`;
+  if (tail.test(command)) return command.replace(tail, (_m, dash: string | undefined, redir: string) => ` ${extra}${dash ?? ""}${redir}`);
+  return `${command} ${extra}`;
 }
 
 /** Environment variables that make Claude Code refuse a nested session. */

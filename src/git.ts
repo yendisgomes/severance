@@ -29,7 +29,7 @@ export function isNoisePath(rel: string): boolean {
   return NOISE_DIRS.some((d) => p === d || p.startsWith(d + "/"));
 }
 
-const EXCLUDE_PATHSPECS = [
+export const EXCLUDE_PATHSPECS = [
   ...NOISE_FILES.map((f) => `:(exclude)${f}`),
   ...NOISE_DIRS.flatMap((d) => [`:(exclude)${d}`, `:(exclude)${d}/**`]),
 ];

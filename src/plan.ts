@@ -272,8 +272,8 @@ export function createPlan(opts: PlanOptions): PlanResult {
     model: route.model ?? undefined,
     adapter: route.adapter,
   });
-  if (res.exitCode !== 0 && !res.stdout.trim()) {
-    throw new PlanError(`architect adapter exited ${res.exitCode ?? "null"}${res.stderr.trim() ? `: ${res.stderr.trim().slice(0, 800)}` : ""}`);
+  if (res.exitCode !== 0 || res.timedOut) {
+    throw new PlanError(`architect adapter ${res.timedOut ? "timed out" : `exited ${res.exitCode ?? "null"}`}${res.stderr.trim() ? `: ${res.stderr.trim().slice(0, 800)}` : ""}`);
   }
   const norm = parsePlanOutput(res.stdout, opts.task);
   const plan: Plan = {

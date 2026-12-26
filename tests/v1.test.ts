@@ -35,6 +35,13 @@ function readJson(cwd: string, rel: string): any {
 function setConfig(dir: string, patch: Record<string, unknown>): void {
   const cfg = readJson(dir, "workflow.config.json");
   write(dir, "workflow.config.json", JSON.stringify({ ...cfg, ...patch }, null, 2) + "\n");
+  const hasHead = spawnSync("git", ["rev-parse", "--verify", "-q", "HEAD"], { cwd: dir }).status === 0;
+  if (hasHead) {
+    git(dir, ["add", "workflow.config.json"]);
+    if (spawnSync("git", ["diff", "--cached", "--quiet", "--", "workflow.config.json"], { cwd: dir }).status !== 0) {
+      git(dir, ["commit", "-q", "-m", "test: update workflow.config.json", "--", "workflow.config.json"]);
+    }
+  }
 }
 
 const PASS = "node -e \"process.exit(0)\"";
