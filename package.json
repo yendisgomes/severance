@@ -1,0 +1,39 @@
+{
+  "name": "severance",
+  "version": "0.5.0",
+  "description": "Severance (sev) — Separating who builds from who verifies. CLI-agnostic coding-agent workflow with mechanical verification gates.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "sev": "dist/cli.js",
+    "severance": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "templates",
+    "benchmarks/run-bench.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && chmod +x dist/cli.js",
+    "test": "npm run build && node --test tests/cli.test.ts tests/v1.test.ts tests/wave1.test.ts tests/install.test.ts tests/wave2.test.ts",
+    "prepack": "npm run build",
+    "bench": "npm run build && node benchmarks/run-bench.ts"
+  },
+  "keywords": [
+    "agents",
+    "coding-agent",
+    "workflow",
+    "agents.md",
+    "verification",
+    "autonomous"
+  ],
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "verifyCommands": [
+    "npm test"
+  ],
+  "protectedPaths": [
+    ".env",
+    ".env.*",
+    "**/.env",
+    "**/.env.*",
+    "secrets/**",
+    "**/secrets/**"
+  ],
+  "highRiskPatterns": [
+    "migrations/**",
+    "**/migrations/**",
+    "auth/**",
+    "**/auth/**",
+    "**/*auth*",
+    "**/schema.prisma",
+    "**/*.sql"
+  ],
+  "forbidTestDeletion": true,
+  "forbidTestWeakening": true,
+  "maxFixCycles": 3,
+  "requireRedProof": false,
+  "visualEvidence": {
+    "enabled": false,
+    "screenshots": []
+  },
+  "runner": {
+    "adapter": "claude",
+    "useWorktree": false,
+    "timeoutMs": 1800000,
+    "reviewPanelMinRisk": "low"
+  },
+  "execution": {
+    "planMode": "auto"
+  },
+  "phases": {
+    "architect": {}
+  }
+}

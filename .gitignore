@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.tgz
+.workflow/last-receipt.json
+.workflow/worktrees/
+.workflow/red-proof.json
+.workflow/run-report.json
+.workflow/run-report.md
+.workflow/prompts/
+.workflow/state.json
+.workflow/progress.md
+.workflow/plan.json
+.workflow/telemetry.jsonl
+.workflow/e2e-server.log
+.workflow/pr-body.md

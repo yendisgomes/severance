@@ -1,0 +1,49 @@
+name: sev verify
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies (Node projects)
+        run: |
+          if [ -f package-lock.json ]; then npm ci; elif [ -f package.json ]; then npm install; fi
+
+      # Re-run the mechanical gates on the PR diff. This catches protected paths,
+      # deleted or weakened tests, failing verify commands, and unapproved high-risk changes.
+      - name: Run sev verify
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            npx --yes severance verify --base "origin/${{ github.base_ref }}"
+          else
+            npx --yes severance verify
+          fi
+
+      # If the agent committed .workflow/last-receipt.json, confirm it says "passed"
+      # and still matches the code in this checkout (fails if code changed after verify).
+      - name: Check committed receipt (optional)
+        run: |
+          if [ -f .workflow/last-receipt.json ]; then
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              npx --yes severance ci-check --base "origin/${{ github.base_ref }}"
+            else
+              npx --yes severance ci-check
+            fi
+          else
+            echo "No committed receipt; the verify step above is the gate."
+          fi

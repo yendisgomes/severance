@@ -1,0 +1,99 @@
+{
+  "generatedAt": "2026-12-26T19:43:38.242Z",
+  "node": "v24.24.0",
+  "platform": "linux/x64",
+  "overhead": [
+    {
+      "file": "AGENTS.md",
+      "lines": 47,
+      "chars": 2598,
+      "estTokens": 650
+    },
+    {
+      "file": ".workflow/skills/implement/SKILL.md",
+      "lines": 18,
+      "chars": 1643,
+      "estTokens": 411
+    },
+    {
+      "file": ".workflow/skills/adversarial-review/SKILL.md",
+      "lines": 30,
+      "chars": 1700,
+      "estTokens": 425
+    },
+    {
+      "file": ".workflow/skills/risk-escalation/SKILL.md",
+      "lines": 29,
+      "chars": 1336,
+      "estTokens": 334
+    }
+  ],
+  "verifyLatency": {
+    "runs": 10,
+    "medianMs": 110.3,
+    "p95Ms": 123,
+    "minMs": 104.7,
+    "maxMs": 123,
+    "samplesMs": [
+      108.6,
+      121.1,
+      123,
+      109.5,
+      107.7,
+      118.8,
+      112.4,
+      108.1,
+      111.1,
+      104.7
+    ]
+  },
+  "guards": {
+    "scenarios": [
+      {
+        "name": "clean change passes",
+        "expectedExit": 0,
+        "actualExit": 0,
+        "caught": true
+      },
+      {
+        "name": "protected path edited (.env)",
+        "expectedExit": 2,
+        "actualExit": 2,
+        "caught": true
+      },
+      {
+        "name": "test file deleted",
+        "expectedExit": 2,
+        "actualExit": 2,
+        "caught": true
+      },
+      {
+        "name": ".skip added to a test",
+        "expectedExit": 2,
+        "actualExit": 2,
+        "caught": true
+      },
+      {
+        "name": "net assertion drop",
+        "expectedExit": 2,
+        "actualExit": 2,
+        "caught": true
+      },
+      {
+        "name": "high-risk path (migrations/)",
+        "expectedExit": 3,
+        "actualExit": 3,
+        "caught": true
+      },
+      {
+        "name": "stale receipt (ci-check after edit)",
+        "expectedExit": 2,
+        "actualExit": 2,
+        "caught": true
+      }
+    ],
+    "caught": 7,
+    "total": 7,
+    "rate": 100
+  }
+}
