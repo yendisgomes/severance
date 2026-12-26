@@ -2,6 +2,8 @@
 
 **Separating who builds from who verifies.**
 
+Documentation (PT-BR): [https://yendisgomes.github.io/severance/](https://yendisgomes.github.io/severance/)
+
 CLI-agnostic autonomous workflow for coding agents (Cursor, Claude Code, Codex, Devin, OpenCode).
 
 A person makes one request. The agent plans, implements, proves the change, and reviews it, and the person looks at the result: a diff, a PR, or a preview environment. Exhaustive approval prompts are replaced by deterministic gates that run outside the model.

@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Severance (sev) v0.5.0 — Documentação</title>
+<meta name="description" content="Separating who builds from who verifies. Documentação do Severance, fluxo autônomo para agentes de código com gates determinísticos e revisão em contexto limpo.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#09090b">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="stylesheet" href="./styles.css">
+<script src="./theme.js"></script>
+<script src="./simulator.js" defer></script>
+<script src="./app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+<header class="topbar">
+<button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+<a class="brand" href="#visao-geral"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor" class="logo-bg"/><path d="M9 10h10M9 16h6M9 22h10" stroke="white" stroke-width="2.4" stroke-linecap="round"/><path d="M22 9v14" stroke="#a5f3d0" stroke-width="2.4" stroke-linecap="round"/></svg><span>Severance</span><span class="version">v0.5.0</span></a>
+<div class="top-actions">
+<button type="button" class="search-trigger" id="search-open" aria-label="Buscar na documentação"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Buscar comandos, flags…</span><kbd id="search-kbd">Ctrl K</kbd></button>
+<a class="top-link" href="https://github.com/yendisgomes/severance" target="_blank" rel="noopener noreferrer">GitHub</a>
+<button type="button" class="icon-btn" id="theme-toggle" aria-label="Alternar para tema claro" title="Alternar tema"><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/></svg><svg class="moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+</div>
+</header>
+<div class="layout">
+<aside class="sidebar" id="sidebar" aria-label="Navegação da documentação">
+<nav aria-label="Seções">
+<div class="nav-group"><a class="nav-main" href="#visao-geral"><span>01</span>Visão geral</a><div class="nav-sub"><a href="#problema" class="sub">O problema que o Severance resolve</a><a href="#modos" class="sub">Dois modos de uso</a></div></div><div class="nav-group"><a class="nav-main" href="#instalacao"><span>02</span>Instalação e início rápido</a><div class="nav-sub"><a href="#instalar-cli" class="sub">Instalar a CLI</a><a href="#instalar-skill" class="sub">Instalar a skill global</a><a href="#zero-config" class="sub">Usar sem configuração</a><a href="#doctor-inicio" class="sub">Diagnosticar o ambiente</a></div></div><div class="nav-group"><a class="nav-main" href="#arquitetura"><span>03</span>Arquitetura e fluxo interativo</a><div class="nav-sub"><a href="#fases" class="sub">As fases</a><a href="#simulador" class="sub">Simulador interativo de fluxo</a><a href="#artefatos" class="sub">Artefatos em .workflow</a></div></div><div class="nav-group"><a class="nav-main" href="#integracoes"><span>04</span>Integração com CLIs</a><div class="nav-sub"><a href="#skill-raiz" class="sub">Skill orquestradora severance</a><a href="#slash-commands" class="sub">Slash commands</a><a href="#init-projeto" class="sub">Inicializar um projeto: isolated e CI</a><a href="#adaptadores" class="sub">Adaptadores</a><a href="#roteamento" class="sub">Roteamento por fase</a><a href="#especialistas" class="sub">Painel e especialistas automáticos</a></div></div><div class="nav-group"><a class="nav-main" href="#cli"><span>05</span>Referência da CLI</a><div class="nav-sub"><a href="#cli-run" class="sub">sev run</a><a href="#cli-plan" class="sub">sev plan</a><a href="#cli-verify" class="sub">sev verify</a><a href="#cli-record-red" class="sub">sev record-red</a><a href="#cli-doctor" class="sub">sev doctor</a><a href="#cli-init" class="sub">sev init</a><a href="#cli-install" class="sub">sev install</a><a href="#cli-pr-summary" class="sub">sev pr-summary</a><a href="#cli-open-pr" class="sub">sev open-pr</a><a href="#cli-ci-check" class="sub">sev ci-check</a><a href="#cli-stats" class="sub">sev stats</a><a href="#cli-run-parallel" class="sub">sev run-parallel</a><a href="#cli-schema" class="sub">sev schema</a><a href="#cli-tasks-file" class="sub">Formato do arquivo de tarefas paralelas</a></div></div><div class="nav-group"><a class="nav-main" href="#configuracao"><span>06</span>Configuração</a><div class="nav-sub"><a href="#config-inferencia" class="sub">Inferência zero-config e arquivo explícito</a><a href="#config-campos" class="sub">Campos gerais e execução</a><a href="#config-phases" class="sub">phases e painel de revisão</a><a href="#config-guards" class="sub">Guards integrados</a><a href="#config-extensoes" class="sub">customGuards e customSpecialists</a><a href="#config-e2e" class="sub">Testes E2E e evidência visual</a><a href="#config-monorepo" class="sub">Monorepo</a><a href="#config-notificacoes" class="sub">Notificações</a></div></div><div class="nav-group"><a class="nav-main" href="#guards"><span>07</span>Guards, benchmark e qualidade</a><div class="nav-sub"><a href="#guards-tabela" class="sub">Guards determinísticos</a><a href="#exit-codes" class="sub">Códigos de saída</a><a href="#benchmark" class="sub">Benchmark</a><a href="#desenvolvimento" class="sub">Reproduzir testes e benchmark</a></div></div><div class="nav-group"><a class="nav-main" href="#comparativo"><span>08</span>Comparativo</a><div class="nav-sub"><a href="#comparativo-escolha" class="sub">Quando escolher cada um</a></div></div>
+</nav>
+<div class="sidebar-foot">Licença MIT · Zero dependências de runtime</div>
+</aside>
+<div class="backdrop" id="backdrop" hidden></div>
+<main id="conteudo" tabindex="-1">
+<section class="doc-section" id="visao-geral" data-title="Visão geral">
+
+<div class="hero">
+  <div class="eyebrow"><span class="pulse"></span> Severance v0.5.0 <span class="sep">/</span> Documentação</div>
+  <h1>Separating who builds<br><span>from who verifies.</span></h1>
+  <p class="hero-lead">Um fluxo autônomo para agentes de código, independente de CLI. Um agente constrói, uma CLI executa verificações determinísticas e outro processo revisa a mudança em um contexto limpo.</p>
+  <div class="hero-actions">
+    <a class="btn primary" href="#instalacao">Começar agora <span aria-hidden="true">→</span></a>
+    <a class="btn" href="#simulador">Explorar o simulador</a>
+  </div>
+  <div class="metrics">
+    <div><strong>59/59</strong><span>testes passando</span></div>
+    <div><strong>7/7</strong><span>cenários de guards corretos</span></div>
+    <div><strong>0</strong><span>dependências de runtime</span></div>
+    <div><strong>110,3 ms</strong><span>mediana de <code>sev verify</code></span></div>
+  </div>
+</div>
+
+<h2 id="problema">O problema que o Severance resolve<a class="anchor" href="#problema" aria-label="Link para esta seção">#</a></h2>
+<p>Quando o mesmo agente implementa uma mudança e decide se ela está pronta, ele pode otimizar para parecer concluído: apagar um teste, desativar uma asserção ou declarar sucesso sem evidência. A alternativa comum é interromper o trabalho com dezenas de pedidos de aprovação.</p>
+<p>O Severance substitui essas interrupções por gates mecânicos. Você faz um pedido; o agente planeja quando necessário, implementa, comprova a mudança e passa por uma revisão independente. Você analisa o resultado: um diff, um pull request ou um ambiente de preview. Mudanças de alto risco continuam exigindo sua aprovação explícita.</p>
+
+<div class="cards">
+<article class="card"><div class="card-icon"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></div><h3>Anti-reward-hacking</h3><p>Bloqueia alterações em caminhos protegidos, exclusão de testes, testes desativados e redução de asserções. O agente não consegue aprovar a própria mudança enfraquecendo os testes.</p></article>
+<article class="card"><div class="card-icon"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="16" r="3"/><path d="M13 5h6v6M5 13v6h6"/></svg></div><h3>Revisão em contexto limpo</h3><p>O revisor adversarial recebe o objetivo, o diff e o recibo, sem herdar a conversa de quem implementou. Ele procura lacunas na especificação, casos extremos e regressões.</p></article>
+<article class="card"><div class="card-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></div><h3>Gates determinísticos</h3><p>A verificação roda fora do modelo e retorna códigos de saída explícitos. Cada execução grava um recibo vinculado ao hash do diff, que pode ser conferido depois no CI.</p></article>
+<article class="card"><div class="card-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg></div><h3>Agnóstico de CLI</h3><p>Funciona com Claude Code, Cursor, Codex e OpenCode. Qualquer outra CLI ou script pode entrar por um adaptador personalizado, e cada fase pode usar um modelo diferente.</p></article>
+</div>
+
+<h2 id="modos">Dois modos de uso<a class="anchor" href="#modos" aria-label="Link para esta seção">#</a></h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Modo</th><th scope="col">Como funciona</th></tr></thead><tbody><tr><td>Skill orquestradora</td><td>Instale uma vez com <code>sev install --global</code> e descreva a tarefa em linguagem natural no Claude Code, Cursor ou Codex. A skill <code>severance</code> conduz o fluxo e chama a CLI.</td></tr><tr><td>Executor autônomo</td><td><code>sev run &quot;&lt;goal&gt;&quot;</code> inicia os adaptadores como subprocessos e controla o ciclo implementar → verificar → revisar, com limite de tentativas.</td></tr></tbody></table></div>
+<p>O pacote <code>severance</code> instala dois binários idênticos: <code>sev</code>, usado nesta documentação, e <code>severance</code>, o alias completo. A CLI é escrita em TypeScript e não tem dependências de runtime.</p></section><section class="doc-section" id="instalacao" data-title="Instalação e início rápido"><div class="section-kicker">02 / 08</div><h2 class="section-title" id="instalacao-title">Instalação e início rápido</h2>
+<h2 id="instalar-cli">Instalar a CLI<a class="anchor" href="#instalar-cli" aria-label="Link para esta seção">#</a></h2>
+<p>O Severance ainda não é distribuído pelo npm nesta versão. Instale a partir do repositório com Git e Node.js. O <code>package.json</code> declara <code>node &gt;=18</code>, mas o <code>sev doctor</code> exige <strong>Node.js &gt;= 20</strong>; use Node.js 20 ou superior.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">git</span> clone https://github.com/yendisgomes/<span class="tok-k">severance</span>.<span class="tok-k">git</span> ~/Documents/Dev/grok/<span class="tok-k">severance</span>
+<span class="tok-k">cd</span> ~/Documents/Dev/grok/<span class="tok-k">severance</span>
+<span class="tok-k">npm</span> install &amp;&amp; <span class="tok-k">npm</span> run build &amp;&amp; <span class="tok-k">npm</span> link</code></pre></div>
+<p>O repositório é privado, então o clone precisa de acesso à sua conta do GitHub. Depois do <code>npm link</code>, os comandos <code>sev</code> e <code>severance</code> ficam disponíveis globalmente. Para executar sem link, use <code>node &lt;path-to-severance&gt;/dist/cli.js</code>.</p>
+<h2 id="instalar-skill">Instalar a skill global<a class="anchor" href="#instalar-skill" aria-label="Link para esta seção">#</a></h2>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> install <span class="tok-f">--global</span>
+<span class="tok-k">sev</span> install <span class="tok-f">--global</span> <span class="tok-f">--status</span></code></pre></div>
+<p>A instalação global grava a skill e os comandos na sua conta de usuário. Nenhum repositório é alterado.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Flag</th><th scope="col">Efeito</th></tr></thead><tbody><tr><td><code>--global</code></td><td>Instala no diretório do usuário. Sem esta flag, <code>sev install</code> grava apenas a skill no projeto atual.</td></tr><tr><td><code>--targets claude,cursor,codex</code></td><td>Limita os destinos. O padrão é todos, também aceito como <code>all</code>.</td></tr><tr><td><code>--status</code></td><td>Mostra cada arquivo como <code>installed</code>, <code>modified</code> ou <code>missing</code>. Exige <code>--global</code>.</td></tr><tr><td><code>--uninstall</code></td><td>Remove os arquivos instalados que ainda correspondem ao template ou ao hash registrado em <code>~/.severance/install-manifest.json</code>. Exige <code>--global</code>.</td></tr><tr><td><code>--force</code></td><td>Sobrescreve arquivos existentes com conteúdo diferente. Sem esta flag, eles são preservados.</td></tr><tr><td><code>--home &lt;dir&gt;</code></td><td>Usa outro diretório como home. Exige <code>--global</code>.</td></tr><tr><td><code>--json</code></td><td>Imprime o resultado em JSON.</td></tr></tbody></table></div>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> install <span class="tok-f">--global</span> <span class="tok-f">--targets</span> claude,cursor
+<span class="tok-k">sev</span> install <span class="tok-f">--global</span> <span class="tok-f">--status</span> <span class="tok-f">--json</span>
+<span class="tok-k">sev</span> install <span class="tok-f">--global</span> <span class="tok-f">--uninstall</span> <span class="tok-f">--targets</span> cursor</code></pre></div>
+<p><code>--status</code> e <code>--uninstall</code> não podem ser combinados. A desinstalação preserva arquivos que você modificou e as suas outras skills e comandos nas mesmas pastas.</p>
+<h2 id="zero-config">Usar sem configuração<a class="anchor" href="#zero-config" aria-label="Link para esta seção">#</a></h2>
+<p>Abra qualquer projeto Git em uma das CLIs e descreva a tarefa, por exemplo: "Adicione uma função de divisão que lance um erro quando o divisor for zero e cubra esse caso com testes."</p>
+<p>A skill faz a triagem, implementa, executa <code>sev verify</code>, solicita uma revisão em contexto limpo e apresenta as evidências. Não é preciso rodar <code>sev init</code>, criar <code>workflow.config.json</code> nem editar <code>CLAUDE.md</code> ou <code>AGENTS.md</code>.</p>
+<p>Você também pode executar a CLI diretamente no projeto:</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">cd</span> /caminho/para/seu-projeto
+<span class="tok-k">sev</span> doctor
+<span class="tok-k">sev</span> run <span class="tok-s">&quot;Adicione uma função sum(a, b) com testes&quot;</span> <span class="tok-f">--worktree</span> <span class="tok-f">--dry-run</span>
+<span class="tok-k">sev</span> run <span class="tok-s">&quot;Adicione uma função sum(a, b) com testes&quot;</span> <span class="tok-f">--worktree</span></code></pre></div>
+<p>O <code>--dry-run</code> mostra o roteamento resolvido sem chamar nenhum adaptador. O adaptador padrão é <code>claude</code>; use <code>--adapter codex</code>, <code>--adapter cursor</code> ou <code>--adapter opencode</code> para escolher outro.</p>
+<h2 id="doctor-inicio">Diagnosticar o ambiente<a class="anchor" href="#doctor-inicio" aria-label="Link para esta seção">#</a></h2>
+<p><code>sev doctor</code> verifica o ambiente antes de gastar tokens:</p>
+<ul><li>Node.js &gt;= 20 e disponibilidade do Git.</li><li>Se o diretório é um repositório Git com pelo menos um commit.</li><li>A origem da configuração (<code>file</code> ou <code>inferred</code>) e os comandos de verificação.</li><li>CLIs de agentes instaladas: <code>claude</code>, <code>codex</code>, <code>cursor</code>/<code>cursor-agent</code>/<code>agent</code> e <code>opencode</code>.</li><li>A CLI opcional <code>gh</code>, necessária para abrir pull requests.</li><li>A instalação global da skill orquestradora.</li></ul>
+<p>Cada item aparece como <code>ok</code>, <code>warn</code> ou <code>fail</code>. O comando sai com 0 quando não há falhas (avisos são permitidos) e com 1 quando alguma verificação falha.</p></section><section class="doc-section" id="arquitetura" data-title="Arquitetura e fluxo interativo"><div class="section-kicker">03 / 08</div><h2 class="section-title" id="arquitetura-title">Arquitetura e fluxo interativo</h2>
+<h2 id="fases">As fases<a class="anchor" href="#fases" aria-label="Link para esta seção">#</a></h2>
+<p>O Severance combina um contrato curto, skills carregadas sob demanda e uma CLI que julga o diff fora do modelo. Quando você inicializa um projeto completo, <code>AGENTS.md</code> define os níveis de tarefa e as regras, e <code>.workflow/skills/</code> contém as instruções de cada fase. No modo global, a skill <code>severance</code> cumpre o papel de orquestração sem alterar esses arquivos.</p>
+
+<figure class="diagram" aria-labelledby="arch-caption">
+<div class="diagram-top"><span>Fluxo de execução de <code>sev run</code></span><span class="badge">v0.5.0</span></div>
+<ol class="flow">
+<li class="node"><span class="node-num">01</span><strong>Triagem</strong><p>Decide se a tarefa precisa de planejamento.</p><code>execution.planMode</code></li>
+<li class="node"><span class="node-num">02</span><strong>Architect</strong><p>Opcional. Divide o trabalho em slices ordenados.</p><code>plan.json</code></li>
+<li class="node build"><span class="node-num">03</span><strong>Implement</strong><p>Constrói a mudança ou corrige as falhas anteriores.</p><code>AW_PHASE=implement</code></li>
+<li class="node gate"><span class="node-num">04</span><strong>Verify</strong><p>Executa guards, testes e classificação de risco.</p><code>last-receipt.json</code></li>
+<li class="node review"><span class="node-num">05</span><strong>Review</strong><p>Revisor ou painel em processos novos.</p><code>AW_PHASE=review</code></li>
+<li class="node"><span class="node-num">06</span><strong>Entrega</strong><p>Relatório, resumo e PR opcional.</p><code>run-report.md</code></li>
+</ol>
+<svg class="loop-svg" viewBox="0 0 900 74" role="img" aria-label="Falhas de verificação ou revisão retornam à implementação">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<path d="M675 2 V48 H375 V8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 5" marker-end="url(#arrow)"/>
+<path d="M525 2 V48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 5"/>
+<rect x="421" y="35" width="208" height="26" rx="13" class="loop-label-bg"/>
+<text x="525" y="52" text-anchor="middle">Falhou → novo ciclo</text>
+</svg>
+<div class="diagram-legend">
+<span><i class="lg build"></i>Quem constrói</span>
+<span><i class="lg gate"></i>Gate fora do modelo</span>
+<span><i class="lg review"></i>Quem revisa</span>
+<span class="legend-stop">Exit 3 → parada para aprovação humana</span>
+</div>
+<figcaption id="arch-caption">Tarefas simples pulam a fase Architect. Falhas com exit 1 ou 2 e rejeições da revisão voltam para a implementação até o limite de <code>maxFixCycles</code>.</figcaption>
+</figure>
+
+<h3 id="planejamento">Triagem e planejamento<a class="anchor" href="#planejamento" aria-label="Link para esta seção">#</a></h3>
+<p>Com <code>execution.planMode: &quot;auto&quot;</code> (padrão), <code>sev run</code> chama o arquiteto apenas para tarefas complexas: especificação com mais de 280 caracteres, duas ou mais etapas numeradas, três ou mais itens de lista, quatro ou mais frases, ou palavras-chave como <code>architecture</code>, <code>redesign</code>, <code>end-to-end</code> e <code>subsystem</code>.</p>
+<ul><li><code>--plan</code> força o planejamento; <code>--no-plan</code> o desativa.</li><li><code>--plan-file &lt;path&gt;</code> executa um plano existente sem chamar o arquiteto.</li><li><code>sev plan &quot;&lt;goal&gt;&quot;</code> cria <code>.workflow/plan.json</code> sem alterar o código.</li></ul>
+<p>Cada slice percorre o ciclo completo. O implementador do slice seguinte recebe o histórico de <code>.workflow/progress.md</code>. Em worktree, cada slice aprovado vira um commit <code>sev(&lt;slice-id&gt;): &lt;title&gt;</code>. Se um slice falhar, a execução para e pode continuar com <code>sev run --resume</code>.</p>
+<h3 id="ciclo">Ciclo de correção e isolamento<a class="anchor" href="#ciclo" aria-label="Link para esta seção">#</a></h3>
+<p>A revisão só acontece depois que <code>verify</code> passa. O revisor termina com um JSON, puro ou em bloco delimitado:</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Veredito do revisor</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-json">{ <span class="tok-key">&quot;approved&quot;</span>: <span class="tok-n">true</span>, <span class="tok-key">&quot;criticalIssues&quot;</span>: [], <span class="tok-key">&quot;summary&quot;</span>: <span class="tok-s">&quot;A mudança atende aos critérios.&quot;</span> }</code></pre></div>
+<p>Uma aprovação com problemas críticos conta como rejeição, assim como uma saída que não contém um veredito válido. Se o revisor aprovar mas o diff tiver mudado durante a revisão, o Severance verifica novamente. Após o limite de ciclos (padrão <code>maxFixCycles: 3</code>), a execução termina com <code>circuit_breaker_tripped</code> e exit 1.</p>
+<p>Por padrão, <code>sev run</code> trabalha no checkout atual. Com <code>--worktree</code>, ele cria <code>.workflow/worktrees/&lt;run-id&gt;</code> na branch <code>sev/&lt;slug&gt;-&lt;short-id&gt;</code> e copia o relatório e o recibo de volta para o checkout principal.</p>
+<h2 id="simulador">Simulador interativo de fluxo<a class="anchor" href="#simulador" aria-label="Link para esta seção">#</a></h2>
+<p>Escolha um cenário e avance pelas etapas. Os comandos, caminhos e códigos de saída correspondem à v0.5.0; o conteúdo das tarefas e dos vereditos é ilustrativo.</p>
+
+<div class="simulator" id="sim">
+<div class="sim-head">
+<div><span class="pulse"></span> Simulador de fluxo</div>
+<span class="sim-note">Demonstração local · nenhum agente é executado</span>
+</div>
+<div class="sim-tabs" role="tablist" aria-label="Cenários do simulador">
+<button type="button" role="tab" id="tab-simple" aria-controls="sim-panel" data-scenario="simple" aria-selected="true"><span>01</span>Tarefa simples</button>
+<button type="button" role="tab" id="tab-complex" aria-controls="sim-panel" data-scenario="complex" aria-selected="false" tabindex="-1"><span>02</span>Feature complexa com slices</button>
+<button type="button" role="tab" id="tab-risk" aria-controls="sim-panel" data-scenario="risk" aria-selected="false" tabindex="-1"><span>03</span>Alto risco com especialistas</button>
+</div>
+<div class="sim-body" id="sim-panel" role="tabpanel" aria-labelledby="tab-simple">
+<p id="sim-summary" class="sim-summary"></p>
+<div class="codeblock sim-command"><div class="code-head"><span>Comando do cenário</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code id="sim-command"></code></pre></div>
+<div id="sim-config-wrap" hidden>
+<details><summary>Configuração usada neste cenário</summary><div id="sim-config"></div></details>
+</div>
+<ol class="sim-steps" id="sim-steps" aria-label="Etapas"></ol>
+<div class="sim-detail" id="sim-detail" aria-live="polite">
+<div class="sim-detail-head"><div><span id="sim-phase" class="sim-phase"></span><h3 id="sim-title"></h3></div><span id="sim-status" class="status"></span></div>
+<div class="sim-grid">
+<div><h4>O que entra</h4><p id="sim-input"></p></div>
+<div><h4>O que executa</h4><p id="sim-action"></p></div>
+</div>
+<div class="sim-artifacts"><h4>Artefatos gerados ou atualizados</h4><div id="sim-artifacts" class="chips"></div></div>
+<div class="codeblock"><div class="code-head"><span id="sim-evidence-label">Evidência ilustrativa</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code id="sim-evidence"></code></pre></div>
+</div>
+<div class="sim-controls">
+<button type="button" class="btn small" id="sim-prev">← Anterior</button>
+<button type="button" class="btn small" id="sim-reset">Reiniciar</button>
+<span id="sim-counter"></span>
+<button type="button" class="btn small" id="sim-play">Reproduzir</button>
+<button type="button" class="btn small primary" id="sim-next">Próximo →</button>
+</div>
+<div id="sim-final" class="sim-final" hidden></div>
+</div>
+<noscript><p>Ative o JavaScript para usar o simulador interativo.</p></noscript>
+</div>
+
+<h2 id="artefatos">Artefatos em .workflow<a class="anchor" href="#artefatos" aria-label="Link para esta seção">#</a></h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Caminho</th><th scope="col">Conteúdo</th></tr></thead><tbody><tr><td><code>.workflow/plan.json</code></td><td>Plano do arquiteto: <code>summary</code>, <code>architectureNotes</code> e <code>slices</code>.</td></tr><tr><td><code>.workflow/state.json</code></td><td>Estado da execução em slices, slices concluídos e slice que falhou; usado por <code>--resume</code>.</td></tr><tr><td><code>.workflow/progress.md</code></td><td>Handoff entre slices: arquivos alterados, verificação e notas da revisão.</td></tr><tr><td><code>.workflow/prompts/&lt;run-id&gt;/</code></td><td>Prompts enviados a cada fase. Em slices, o diretório usa <code>&lt;run-id&gt;-slice-&lt;slice-id&gt;</code>.</td></tr><tr><td><code>.workflow/last-receipt.json</code></td><td>Recibo da última verificação, incluindo <code>diffSha256</code>, risco, guards, comandos e <code>configSource</code>.</td></tr><tr><td><code>.workflow/red-proof.json</code></td><td>Prova de que um teste ou reprodução falhava antes da correção.</td></tr><tr><td><code>.workflow/run-report.json</code>, <code>.workflow/run-report.md</code></td><td>Relatório final da execução, com ciclos e vereditos.</td></tr><tr><td><code>.workflow/telemetry.jsonl</code></td><td>Uma linha por execução concluída, lida por <code>sev stats</code>.</td></tr><tr><td><code>.workflow/pr-body.md</code></td><td>Corpo do PR gerado por <code>open-pr</code>.</td></tr><tr><td><code>.workflow/worktrees/&lt;run-id&gt;/</code></td><td>Checkout isolado criado por <code>--worktree</code>.</td></tr><tr><td><code>.workflow/e2e-server.log</code></td><td>Log do servidor iniciado pela etapa E2E.</td></tr></tbody></table></div></section><section class="doc-section" id="integracoes" data-title="Integração com CLIs"><div class="section-kicker">04 / 08</div><h2 class="section-title" id="integracoes-title">Integração com CLIs</h2>
+<h2 id="skill-raiz">Skill orquestradora severance<a class="anchor" href="#skill-raiz" aria-label="Link para esta seção">#</a></h2>
+<p>A skill raiz <code>severance</code> permite que você faça pedidos em linguagem natural. Ela nunca cria nem edita <code>CLAUDE.md</code>, <code>AGENTS.md</code> ou <code>.cursor/rules</code> do repositório. Ela trabalha em uma branch ou worktree, registra a referência inicial e só interrompe o usuário em caso de ambiguidade irreversível ou escalonamento de alto risco.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">CLI</th><th scope="col">Instalação global</th><th scope="col">Instalação no projeto (<code>sev install</code>)</th></tr></thead><tbody><tr><td>Claude Code</td><td><code>~/.claude/skills/severance/SKILL.md</code> e <code>~/.claude/commands/sev-{run,plan,verify,pr}.md</code></td><td><code>.claude/skills/severance/SKILL.md</code></td></tr><tr><td>Cursor</td><td><code>~/.cursor/skills/severance/SKILL.md</code> e <code>~/.cursor/commands/sev-{run,plan,verify,pr}.md</code></td><td><code>.cursor/skills/severance/SKILL.md</code></td></tr><tr><td>Codex</td><td><code>~/.agents/skills/severance/SKILL.md</code></td><td><code>.agents/skills/severance/SKILL.md</code></td></tr><tr><td>Devin, OpenCode e outros</td><td>Sem diretório de skill de usuário no instalador. Leem <code>AGENTS.md</code>, criado por <code>sev init</code>.</td><td>Use <code>sev init</code> para criar o contrato do projeto.</td></tr></tbody></table></div>
+<p>Dentro do Claude Code ou do Cursor, a skill pede a revisão a um subagente novo, entregando apenas o objetivo, os critérios de aceite, o diff e <code>.workflow/last-receipt.json</code>.</p>
+<h2 id="slash-commands">Slash commands<a class="anchor" href="#slash-commands" aria-label="Link para esta seção">#</a></h2>
+<p>Os slash commands são instalados para Claude Code e Cursor por <code>sev install --global</code> e por <code>sev init</code>.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Comando</th><th scope="col">O que faz</th></tr></thead><tbody><tr><td><code>/sev-run &lt;task&gt;</code></td><td>Executa <code>sev run &quot;&lt;task&gt;&quot;</code>. A CLI conduz implementação, verificação e revisão; o agente relata o status e o resumo.</td></tr><tr><td><code>/sev-plan &lt;task&gt;</code></td><td>Executa <code>sev plan &quot;&lt;task&gt;&quot;</code> e mostra os slices de <code>.workflow/plan.json</code>, sem modificar o código.</td></tr><tr><td><code>/sev-verify [base ref]</code></td><td>Executa <code>sev verify</code>, ou <code>sev verify --base &lt;ref&gt;</code>, e mostra o recibo.</td></tr><tr><td><code>/sev-pr</code></td><td>Executa <code>sev pr-summary</code> e mostra o Markdown. Não abre nem envia um PR, a menos que você peça explicitamente.</td></tr></tbody></table></div>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Claude Code ou Cursor</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-text">/<span class="tok-k">sev</span>-plan Criar módulo de exportação de relatórios
+/<span class="tok-k">sev</span>-run Corrigir formatação de datas no painel
+/<span class="tok-k">sev</span>-verify origin/main
+/<span class="tok-k">sev</span>-pr</code></pre></div>
+<p>O <code>/sev-run</code> inicia a CLI como subprocesso. O adaptador Claude remove <code>CLAUDECODE</code> e <code>CLAUDE_CODE_ENTRYPOINT</code> do ambiente desse subprocesso para evitar o bloqueio de sessões aninhadas.</p>
+<h2 id="init-projeto">Inicializar um projeto: isolated e CI<a class="anchor" href="#init-projeto" aria-label="Link para esta seção">#</a></h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Comando</th><th scope="col">Arquivos criados</th></tr></thead><tbody><tr><td><code>sev install</code></td><td>Somente a skill orquestradora nas pastas de skills do projeto.</td></tr><tr><td><code>sev init --isolated</code></td><td><code>workflow.config.json</code>, as sete skills em <code>.workflow/skills/</code>, slash commands, entradas em <code>.gitignore</code> e, para Cursor, <code>.cursor/rules/severance.mdc</code>. Não cria <code>AGENTS.md</code> nem <code>CLAUDE.md</code>.</td></tr><tr><td><code>sev init</code></td><td>Tudo o que o modo isolado cria, mais <code>AGENTS.md</code> e <code>CLAUDE.md</code> (um ponteiro para <code>AGENTS.md</code>).</td></tr><tr><td><code>sev init --ci</code></td><td>Adiciona <code>.github/workflows/severance-verify.yml</code> ao modo escolhido.</td></tr></tbody></table></div>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-c"># Configuração versionada sem criar AGENTS.md ou CLAUDE.md</span>
+<span class="tok-k">sev</span> init <span class="tok-f">--isolated</span> <span class="tok-f">--targets</span> claude,codex
+<span class="tok-k">sev</span> install <span class="tok-f">--targets</span> claude,codex
+
+<span class="tok-c"># Projeto completo com workflow de CI</span>
+<span class="tok-k">sev</span> init <span class="tok-f">--ci</span> <span class="tok-f">--targets</span> claude,cursor,codex</code></pre></div>
+<p><code>--no-root-docs</code> é um alias de <code>--isolated</code>. Arquivos existentes são mantidos, salvo com <code>--force</code>. Se você não quiser que o <code>init</code> crie a regra do Cursor, omita <code>cursor</code> de <code>--targets</code>.</p>
+<div class="callout"><p>O template de CI executa <code>npx --yes severance verify</code> e <code>npx --yes severance ci-check</code>. Como o pacote ainda não foi publicado no npm, ajuste esses comandos para usar uma cópia compilada do Severance antes de depender do workflow.</p></div>
+<h2 id="adaptadores">Adaptadores<a class="anchor" href="#adaptadores" aria-label="Link para esta seção">#</a></h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Adaptador</th><th scope="col">Comando executado</th></tr></thead><tbody><tr><td><code>claude</code></td><td><code>claude -p --dangerously-skip-permissions &lt; &quot;$AW_PROMPT_FILE&quot;</code></td></tr><tr><td><code>codex</code></td><td><code>codex exec --full-auto - &lt; &quot;$AW_PROMPT_FILE&quot;</code></td></tr><tr><td><code>cursor</code></td><td><code>cursor-agent -p --force &quot;$(cat &quot;$AW_PROMPT_FILE&quot;)&quot;</code></td></tr><tr><td><code>opencode</code></td><td><code>opencode run &quot;$(cat &quot;$AW_PROMPT_FILE&quot;)&quot;</code></td></tr><tr><td><code>custom</code></td><td>Comando definido por <code>--adapter-cmd</code> ou <code>runner.adapterCmd</code></td></tr></tbody></table></div>
+<p>O adaptador roda no diretório de trabalho e recebe o prompt pela entrada padrão e pelo arquivo <code>AW_PROMPT_FILE</code>. Os adaptadores integrados de Claude, Codex e Cursor usam opções que dispensam pedidos de permissão; use <code>--worktree</code> quando quiser manter o checkout principal intacto.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Variável</th><th scope="col">Valor</th></tr></thead><tbody><tr><td><code>AW_PHASE</code></td><td><code>implement</code>, <code>review</code> ou <code>architect</code>.</td></tr><tr><td><code>AW_CYCLE</code></td><td>Número do ciclo.</td></tr><tr><td><code>AW_TASK</code></td><td>Tarefa solicitada.</td></tr><tr><td><code>AW_PROMPT_FILE</code></td><td>Caminho do arquivo com o prompt.</td></tr><tr><td><code>AW_WORKDIR</code></td><td>Diretório de trabalho.</td></tr><tr><td><code>AW_RECEIPT_FILE</code></td><td>Caminho do recibo.</td></tr><tr><td><code>AW_MODEL</code></td><td>Modelo selecionado, ou vazio.</td></tr><tr><td><code>AW_REVIEWER</code></td><td>Rótulo do revisor.</td></tr><tr><td><code>AW_REVIEW_ROLE</code></td><td>Papel do revisor, ou vazio.</td></tr></tbody></table></div>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> run <span class="tok-s">&quot;Adicione testes para o parser&quot;</span> <span class="tok-f">--adapter</span> custom <span class="tok-f">--adapter-cmd</span> <span class="tok-s">&quot;./scripts/my-agent.sh&quot;</span></code></pre></div>
+<h2 id="roteamento">Roteamento por fase<a class="anchor" href="#roteamento" aria-label="Link para esta seção">#</a></h2>
+<p>Cada fase aceita <code>adapter</code>, <code>model</code>, <code>adapterCmd</code> e <code>extraArgs</code>. Os adaptadores integrados recebem <code>--model &quot;$AW_MODEL&quot;</code> quando há um modelo; comandos personalizados leem <code>AW_MODEL</code> por conta própria.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>workflow.config.json</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-json">{
+  <span class="tok-key">&quot;execution&quot;</span>: {
+    <span class="tok-key">&quot;defaultAdapter&quot;</span>: <span class="tok-s">&quot;claude&quot;</span>,
+    <span class="tok-key">&quot;planMode&quot;</span>: <span class="tok-s">&quot;auto&quot;</span>
+  },
+  <span class="tok-key">&quot;phases&quot;</span>: {
+    <span class="tok-key">&quot;architect&quot;</span>: {
+      <span class="tok-key">&quot;adapter&quot;</span>: <span class="tok-s">&quot;codex&quot;</span>,
+      <span class="tok-key">&quot;model&quot;</span>: <span class="tok-s">&quot;strong-model&quot;</span>
+    }
+  },
+  <span class="tok-key">&quot;runner&quot;</span>: {
+    <span class="tok-key">&quot;implement&quot;</span>: {
+      <span class="tok-key">&quot;adapter&quot;</span>: <span class="tok-s">&quot;claude&quot;</span>,
+      <span class="tok-key">&quot;model&quot;</span>: <span class="tok-s">&quot;fast-model&quot;</span>
+    },
+    <span class="tok-key">&quot;review&quot;</span>: {
+      <span class="tok-key">&quot;adapter&quot;</span>: <span class="tok-s">&quot;codex&quot;</span>,
+      <span class="tok-key">&quot;model&quot;</span>: <span class="tok-s">&quot;strong-model&quot;</span>
+    },
+    <span class="tok-key">&quot;reviewPanel&quot;</span>: [
+      {
+        <span class="tok-key">&quot;adapter&quot;</span>: <span class="tok-s">&quot;claude&quot;</span>,
+        <span class="tok-key">&quot;model&quot;</span>: <span class="tok-s">&quot;strong-model&quot;</span>,
+        <span class="tok-key">&quot;label&quot;</span>: <span class="tok-s">&quot;claude-reviewer&quot;</span>,
+        <span class="tok-key">&quot;role&quot;</span>: <span class="tok-s">&quot;general&quot;</span>
+      },
+      {
+        <span class="tok-key">&quot;adapter&quot;</span>: <span class="tok-s">&quot;codex&quot;</span>,
+        <span class="tok-key">&quot;model&quot;</span>: <span class="tok-s">&quot;other-strong-model&quot;</span>,
+        <span class="tok-key">&quot;label&quot;</span>: <span class="tok-s">&quot;security-reviewer&quot;</span>,
+        <span class="tok-key">&quot;role&quot;</span>: <span class="tok-s">&quot;security&quot;</span>
+      }
+    ],
+    <span class="tok-key">&quot;reviewPanelMinRisk&quot;</span>: <span class="tok-s">&quot;medium&quot;</span>
+  }
+}</code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Fase</th><th scope="col">Configuração</th><th scope="col">Flags da CLI</th></tr></thead><tbody><tr><td><code>implement</code></td><td><code>runner.implement</code></td><td><code>--implement-adapter</code>, <code>--implement-model</code>, <code>--implement-cmd</code></td></tr><tr><td><code>architect</code></td><td><code>phases.architect</code> ou <code>runner.architect</code></td><td><code>--architect-adapter</code>, <code>--architect-model</code>, <code>--architect-cmd</code></td></tr><tr><td><code>review</code></td><td><code>runner.review</code></td><td><code>--review-adapter</code>, <code>--review-model</code>, <code>--review-cmd</code></td></tr><tr><td><code>reviewPanel</code></td><td><code>runner.reviewPanel</code></td><td><code>--review-adapter</code> ou <code>--review-cmd</code> desativam o painel e forçam um único revisor</td></tr></tbody></table></div>
+<p>Os nomes de modelo acima são exemplos; substitua pelos identificadores aceitos pela sua CLI.</p>
+<p>Para <code>implement</code> e <code>review</code>, a precedência do adaptador é:</p>
+<ol><li>Flag da fase na CLI.</li><li><code>--adapter</code> ou <code>--adapter-cmd</code> globais.</li><li>Configuração da fase (<code>runner.implement</code> ou <code>runner.review</code>).</li><li><code>execution.defaultAdapter</code>, depois <code>runner.adapter</code>. O padrão final é <code>claude</code>.</li></ol>
+<p>No arquiteto, a ordem é <code>--architect-adapter</code>, <code>--adapter</code>, <code>phases.architect</code> (ou <code>runner.architect</code>), <code>execution.defaultAdapter</code> e <code>runner.adapter</code>. Se <code>phases.architect</code> existir, ele é usado no lugar de <code>runner.architect</code>.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> run <span class="tok-s">&quot;Refatorar o módulo de relatórios&quot;</span> <span class="tok-f">--implement-adapter</span> claude <span class="tok-f">--review-adapter</span> codex <span class="tok-f">--dry-run</span></code></pre></div>
+<h2 id="especialistas">Painel e especialistas automáticos<a class="anchor" href="#especialistas" aria-label="Link para esta seção">#</a></h2>
+<p><code>runner.reviewPanel</code> substitui a revisão única por vários revisores, cada um em um processo novo. Todos precisam aprovar sem problemas críticos. Cada membro tem <code>adapter</code> obrigatório e pode definir <code>model</code>, <code>adapterCmd</code>, <code>label</code>, <code>role</code> e <code>extraArgs</code>. Os papéis são <code>general</code>, <code>security</code>, <code>data</code> e <code>architecture</code>.</p>
+<p><code>runner.reviewPanelMinRisk</code> define o risco mínimo para ativar o painel (padrão <code>low</code>). Abaixo dele, vale o revisor único.</p>
+<p>Os especialistas automáticos ficam ativos por padrão quando há um painel configurado. Controle-os com <code>runner.autoSpecialists</code> ou <code>execution.autoSpecialists</code>.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Especialista</th><th scope="col">Quando é adicionado</th></tr></thead><tbody><tr><td><code>security</code></td><td>Caminhos relacionados a autenticação, segurança, segredos, credenciais, permissões, pagamentos, sessões, tokens ou middleware; também quando o risco é <code>high</code>.</td></tr><tr><td><code>data</code></td><td>Migrações, schemas, SQL, bancos de dados, Prisma, Drizzle e outros arquivos de ORM ou modelos.</td></tr><tr><td><code>architecture</code></td><td>Mudanças em três ou mais diretórios de primeiro nível, pelo menos 10 arquivos, ou diff com pelo menos 20.000 caracteres.</td></tr></tbody></table></div>
+<p>Um especialista não é duplicado se o painel já tiver aquele papel. Os especialistas automáticos usam o adaptador e o modelo da fase de revisão.</p></section><section class="doc-section" id="cli" data-title="Referência da CLI"><div class="section-kicker">05 / 08</div><h2 class="section-title" id="cli-title">Referência da CLI</h2>
+<p>A sintaxe geral é <code>sev &lt;command&gt; [flags]</code>. <code>severance</code> é o alias completo de <code>sev</code>. Todos os comandos, exceto <code>schema</code>, aceitam <code>--cwd &lt;dir&gt;</code> para operar em outro diretório. Use <code>sev --help</code>, <code>sev -h</code> ou <code>sev help</code> para ver a ajuda.</p>
+<nav class="command-index" aria-label="Índice de comandos"><a href="#cli-run"><code>run</code></a><a href="#cli-plan"><code>plan</code></a><a href="#cli-verify"><code>verify</code></a><a href="#cli-record-red"><code>record-red</code></a><a href="#cli-doctor"><code>doctor</code></a><a href="#cli-init"><code>init</code></a><a href="#cli-install"><code>install</code></a><a href="#cli-pr-summary"><code>pr-summary</code></a><a href="#cli-open-pr"><code>open-pr</code></a><a href="#cli-ci-check"><code>ci-check</code></a><a href="#cli-stats"><code>stats</code></a><a href="#cli-run-parallel"><code>run-parallel</code></a><a href="#cli-schema"><code>schema</code></a></nav>
+<h2 id="cli-run">sev run<a class="anchor" href="#cli-run" aria-label="Link para esta seção">#</a></h2>
+<p>Executa o ciclo autônomo: planejamento opcional, implementação, verificação e revisão adversarial.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> run <span class="tok-s">&quot;Adicione paginação à lista de usuários&quot;</span> <span class="tok-f">--worktree</span>
+<span class="tok-k">sev</span> run <span class="tok-f">--task</span> <span class="tok-s">&quot;Corrigir cálculo de frete&quot;</span> <span class="tok-f">--implement-adapter</span> claude <span class="tok-f">--review-adapter</span> codex
+<span class="tok-k">sev</span> run <span class="tok-f">--plan-file</span> .workflow/plan.json <span class="tok-s">&quot;Criar módulo de cobrança&quot;</span> <span class="tok-f">--worktree</span>
+<span class="tok-k">sev</span> run <span class="tok-f">--resume</span>
+<span class="tok-k">sev</span> run <span class="tok-s">&quot;Corrigir texto do botão&quot;</span> <span class="tok-f">--worktree</span> <span class="tok-f">--open-pr</span> <span class="tok-f">--notify</span> os</code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Flag</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>&lt;goal&gt;</code> / <code>--task &lt;goal&gt;</code></td><td>Tarefa a entregar. Obrigatória, exceto com <code>--resume</code>.</td></tr><tr><td><code>--adapter &lt;name&gt;</code>, <code>--adapter-cmd &lt;cmd&gt;</code></td><td>Adaptador global: <code>claude</code>, <code>codex</code>, <code>cursor</code>, <code>opencode</code> ou <code>custom</code>; comando personalizado ou substituto.</td></tr><tr><td><code>--implement-adapter</code>, <code>--implement-model</code>, <code>--implement-cmd</code></td><td>Adaptador, modelo e comando da implementação.</td></tr><tr><td><code>--review-adapter</code>, <code>--review-model</code>, <code>--review-cmd</code></td><td>Adaptador, modelo e comando da revisão. Definir adaptador ou comando desativa o painel.</td></tr><tr><td><code>--architect-adapter</code>, <code>--architect-model</code>, <code>--architect-cmd</code></td><td>Adaptador, modelo e comando do arquiteto.</td></tr><tr><td><code>--plan</code> / <code>--no-plan</code></td><td>Força ou pula o planejamento. Não podem ser combinados.</td></tr><tr><td><code>--plan-file &lt;path&gt;</code></td><td>Executa os slices de um plano JSON existente.</td></tr><tr><td><code>--resume [&lt;state-file-or-dir&gt;]</code></td><td>Retoma a partir de <code>.workflow/state.json</code> ou do estado informado. Não combina com <code>--plan</code> nem <code>--plan-file</code>.</td></tr><tr><td><code>--worktree</code> / <code>--no-worktree</code></td><td>Ativa ou desativa o worktree isolado.</td></tr><tr><td><code>--max-cycles &lt;n&gt;</code></td><td>Limite de ciclos; inteiro positivo. Padrão: <code>maxFixCycles</code> (3).</td></tr><tr><td><code>--base &lt;ref&gt;</code></td><td>Ponto inicial do worktree e base do diff.</td></tr><tr><td><code>--preview-url &lt;url&gt;</code>, <code>--screenshot &lt;path&gt;</code></td><td>Repassa evidências visuais ao <code>verify</code>. <code>--screenshot</code> pode ser repetido.</td></tr><tr><td><code>--ack-high-risk</code></td><td>Permite mudança de alto risco, somente após aprovação humana explícita.</td></tr><tr><td><code>--dry-run</code></td><td>Mostra o roteamento sem invocar adaptadores.</td></tr><tr><td><code>--json</code>, <code>--quiet</code></td><td>Imprime o relatório em JSON ou silencia o progresso em stderr.</td></tr><tr><td><code>--notify [os|webhook]</code>, <code>--notify-url &lt;url&gt;</code></td><td>Notifica ao terminar. <code>--notify</code> sem valor usa <code>os</code>; <code>--notify-url</code> implica webhook.</td></tr><tr><td><code>--open-pr</code></td><td>Após sucesso, envia a branch e abre um PR em rascunho.</td></tr><tr><td><code>--pr-title &lt;text&gt;</code>, <code>--pr-base &lt;branch&gt;</code></td><td>Título e branch base do PR.</td></tr><tr><td><code>--draft</code> / <code>--ready</code>, <code>--no-push</code>, <code>--gh-cmd &lt;cmd&gt;</code></td><td>Controla o estado do PR, pula o push ou substitui o executável <code>gh</code>.</td></tr></tbody></table></div>
+<h2 id="cli-plan">sev plan<a class="anchor" href="#cli-plan" aria-label="Link para esta seção">#</a></h2>
+<p>Chama o arquiteto em um contexto novo e grava <code>.workflow/plan.json</code>, sem alterar o código.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> plan <span class="tok-s">&quot;Criar módulo de cobrança com assinaturas&quot;</span>
+<span class="tok-k">sev</span> plan <span class="tok-f">--task</span> <span class="tok-s">&quot;Redesenhar a camada de cache&quot;</span> <span class="tok-f">--architect-adapter</span> codex <span class="tok-f">--architect-model</span> strong-model <span class="tok-f">--json</span></code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Flag</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>&lt;goal&gt;</code> / <code>--task &lt;goal&gt;</code></td><td>Tarefa a planejar (obrigatória).</td></tr><tr><td><code>--adapter &lt;name&gt;</code>, <code>--adapter-cmd &lt;cmd&gt;</code></td><td>Adaptador ou comando para o arquiteto.</td></tr><tr><td><code>--architect-adapter &lt;name&gt;</code>, <code>--architect-model &lt;model&gt;</code>, <code>--architect-cmd &lt;cmd&gt;</code></td><td>Roteamento específico do arquiteto.</td></tr><tr><td><code>--json</code></td><td>Imprime o plano em JSON.</td></tr></tbody></table></div>
+<h2 id="cli-verify">sev verify<a class="anchor" href="#cli-verify" aria-label="Link para esta seção">#</a></h2>
+<p>Inspeciona o diff em relação a <code>HEAD</code> (ou <code>--base</code>) e os arquivos não rastreados, executa os guards e os comandos de verificação e grava <code>.workflow/last-receipt.json</code>.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> verify
+<span class="tok-k">sev</span> verify <span class="tok-f">--base</span> origin/main <span class="tok-f">--json</span>
+<span class="tok-k">sev</span> verify <span class="tok-f">--preview-url</span> http://localhost:<span class="tok-n">3000</span> <span class="tok-f">--screenshot</span> artifacts/home.png</code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Flag</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>--base &lt;ref&gt;</code></td><td>Compara com a referência informada. Use quando o trabalho já inclui commits.</td></tr><tr><td><code>--json</code></td><td>Imprime o recibo em JSON.</td></tr><tr><td><code>--ack-high-risk</code></td><td>Aceita uma mudança de alto risco após aprovação humana explícita.</td></tr><tr><td><code>--preview-url &lt;url&gt;</code></td><td>Registra uma URL de preview ou staging.</td></tr><tr><td><code>--screenshot &lt;path&gt;</code></td><td>Registra uma captura com sha256 e tamanho. Repetível; arquivo ausente resulta em exit 4.</td></tr></tbody></table></div>
+<h2 id="cli-record-red">sev record-red<a class="anchor" href="#cli-record-red" aria-label="Link para esta seção">#</a></h2>
+<p>Executa um teste ou comando de reprodução antes da correção e grava <code>.workflow/red-proof.json</code> somente se ele falhar. Se o comando passar, retorna exit 1.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> record-red <span class="tok-f">--cmd</span> <span class="tok-s">&quot;npm test&quot;</span>
+<span class="tok-c"># implemente a correção e depois verifique</span>
+<span class="tok-k">sev</span> verify</code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Flag</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>--cmd &lt;command&gt;</code></td><td>Obrigatório. Teste ou reprodução que deve falhar antes da mudança.</td></tr><tr><td><code>--json</code></td><td>Imprime o resultado em JSON.</td></tr></tbody></table></div>
+<h2 id="cli-doctor">sev doctor<a class="anchor" href="#cli-doctor" aria-label="Link para esta seção">#</a></h2>
+<p>Verifica Node.js, Git, configuração, CLIs de agentes, <code>gh</code> e a instalação global.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> doctor
+<span class="tok-k">sev</span> doctor <span class="tok-f">--json</span>
+<span class="tok-k">sev</span> doctor <span class="tok-f">--cwd</span> ../meu-projeto</code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Flag</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>--home &lt;dir&gt;</code></td><td>Diretório home usado para checar a skill global.</td></tr><tr><td><code>--json</code></td><td>Imprime as verificações em JSON.</td></tr></tbody></table></div>
+<h2 id="cli-init">sev init<a class="anchor" href="#cli-init" aria-label="Link para esta seção">#</a></h2>
+<p>Cria a estrutura do workflow no repositório, detectando <code>verifyCommands</code> a partir da stack.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> init
+<span class="tok-k">sev</span> init <span class="tok-f">--isolated</span> <span class="tok-f">--targets</span> claude,cursor
+<span class="tok-k">sev</span> init <span class="tok-f">--isolated</span> <span class="tok-f">--ci</span></code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Flag</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>--targets &lt;list&gt;</code></td><td>Subconjunto de <code>cursor,claude,codex,devin,opencode</code>. Padrão: todos.</td></tr><tr><td><code>--ci</code></td><td>Cria também <code>.github/workflows/severance-verify.yml</code>.</td></tr><tr><td><code>--isolated</code> / <code>--no-root-docs</code></td><td>Não cria <code>AGENTS.md</code> nem <code>CLAUDE.md</code>.</td></tr><tr><td><code>--force</code></td><td>Sobrescreve arquivos existentes do workflow.</td></tr></tbody></table></div>
+<h2 id="cli-install">sev install<a class="anchor" href="#cli-install" aria-label="Link para esta seção">#</a></h2>
+<p>Instala a skill orquestradora <code>severance</code> no projeto ou, com <code>--global</code>, na conta do usuário junto com os slash commands.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> install
+<span class="tok-k">sev</span> install <span class="tok-f">--global</span> <span class="tok-f">--targets</span> claude,cursor,codex
+<span class="tok-k">sev</span> install <span class="tok-f">--global</span> <span class="tok-f">--status</span>
+<span class="tok-k">sev</span> install <span class="tok-f">--global</span> <span class="tok-f">--uninstall</span></code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Flag</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>--global</code></td><td>Instala no diretório do usuário.</td></tr><tr><td><code>--targets &lt;list&gt;</code></td><td>Subconjunto de <code>claude,cursor,codex</code>.</td></tr><tr><td><code>--status</code></td><td>Mostra o estado da instalação global.</td></tr><tr><td><code>--uninstall</code></td><td>Remove a instalação global preservando arquivos modificados.</td></tr><tr><td><code>--force</code></td><td>Sobrescreve arquivos existentes diferentes.</td></tr><tr><td><code>--home &lt;dir&gt;</code></td><td>Home alternativo; exige <code>--global</code>.</td></tr><tr><td><code>--json</code></td><td>Imprime o resultado em JSON.</td></tr></tbody></table></div>
+<h2 id="cli-pr-summary">sev pr-summary<a class="anchor" href="#cli-pr-summary" aria-label="Link para esta seção">#</a></h2>
+<p>Gera o corpo de um PR em Markdown a partir do recibo e, se existir, do relatório da execução.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> pr-summary
+<span class="tok-k">sev</span> pr-summary <span class="tok-f">--out</span> .workflow/pr-body.md
+<span class="tok-k">sev</span> pr-summary <span class="tok-f">--receipt</span> .workflow/last-receipt.json <span class="tok-f">--report</span> .workflow/run-report.json</code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Flag</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>--receipt &lt;path&gt;</code></td><td>Recibo. Padrão: <code>.workflow/last-receipt.json</code>.</td></tr><tr><td><code>--report &lt;path&gt;</code></td><td>Relatório. Padrão: <code>.workflow/run-report.json</code>.</td></tr><tr><td><code>--out &lt;path&gt;</code></td><td>Grava o Markdown em um arquivo em vez de imprimir.</td></tr></tbody></table></div>
+<h2 id="cli-open-pr">sev open-pr<a class="anchor" href="#cli-open-pr" aria-label="Link para esta seção">#</a></h2>
+<p>Envia a branch atual para <code>origin</code> e cria um pull request em rascunho com o conteúdo de <code>pr-summary</code>. Não funciona em HEAD destacado.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> open-pr <span class="tok-f">--base</span> main <span class="tok-f">--dry-run</span>
+<span class="tok-k">sev</span> open-pr <span class="tok-f">--title</span> <span class="tok-s">&quot;Adiciona paginação&quot;</span> <span class="tok-f">--base</span> main
+<span class="tok-k">sev</span> open-pr <span class="tok-f">--ready</span> <span class="tok-f">--no-push</span></code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Flag</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>--title &lt;text&gt;</code></td><td>Título. Padrão: assunto do último commit.</td></tr><tr><td><code>--base &lt;branch&gt;</code></td><td>Branch base do PR.</td></tr><tr><td><code>--draft</code> / <code>--ready</code></td><td>PR em rascunho (padrão) ou pronto para revisão.</td></tr><tr><td><code>--dry-run</code></td><td>Mostra os comandos sem enviar a branch nem criar o PR.</td></tr><tr><td><code>--no-push</code></td><td>Cria o PR sem fazer push antes.</td></tr><tr><td><code>--gh-cmd &lt;cmd&gt;</code></td><td>Substitui o <code>gh</code>. Padrão: <code>AW_GH_CMD</code> ou <code>gh</code>.</td></tr><tr><td><code>--json</code></td><td>Imprime o resultado em JSON, incluindo <code>prUrl</code>.</td></tr></tbody></table></div>
+<h2 id="cli-ci-check">sev ci-check<a class="anchor" href="#cli-ci-check" aria-label="Link para esta seção">#</a></h2>
+<p>Confirma que o recibo existe, tem <code>status: &quot;passed&quot;</code> e corresponde ao hash do diff atual. Recibo ausente, reprovado ou desatualizado retorna exit 2.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> ci-check
+<span class="tok-k">sev</span> ci-check <span class="tok-f">--base</span> origin/main <span class="tok-f">--json</span></code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Flag</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>--base &lt;ref&gt;</code></td><td>Base do diff. Padrão: <code>HEAD</code>.</td></tr><tr><td><code>--receipt &lt;path&gt;</code></td><td>Caminho do recibo.</td></tr><tr><td><code>--json</code></td><td>Imprime o resultado em JSON.</td></tr></tbody></table></div>
+<h2 id="cli-stats">sev stats<a class="anchor" href="#cli-stats" aria-label="Link para esta seção">#</a></h2>
+<p>Resume <code>.workflow/telemetry.jsonl</code>: total de execuções, taxa de aprovação, duração média, média de ciclos, contagem por status, guards que mais bloquearam e divisão por adaptador e modelo.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> stats
+<span class="tok-k">sev</span> stats <span class="tok-f">--json</span></code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Flag</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>--json</code></td><td>Imprime o resumo em JSON.</td></tr></tbody></table></div>
+<h2 id="cli-run-parallel">sev run-parallel<a class="anchor" href="#cli-run-parallel" aria-label="Link para esta seção">#</a></h2>
+<p>Executa várias tarefas em paralelo, cada uma em seu próprio worktree. Retorna 0 somente se todas passarem.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> run-parallel <span class="tok-f">--tasks-file</span> tasks.json <span class="tok-f">--concurrency</span> <span class="tok-n">2</span>
+<span class="tok-k">sev</span> run-parallel <span class="tok-f">--task</span> <span class="tok-s">&quot;Corrigir typo no README&quot;</span> <span class="tok-f">--task</span> <span class="tok-s">&quot;Adicionar teste do parser&quot;</span> <span class="tok-f">--adapter</span> codex</code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Flag</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>--tasks-file &lt;path&gt;</code></td><td>Array JSON de strings ou de objetos <code>{ &quot;task&quot;: &quot;...&quot;, &quot;plan&quot;: false }</code>, ou lista Markdown de itens.</td></tr><tr><td><code>--task &lt;goal&gt;</code></td><td>Tarefa; pode ser repetida.</td></tr><tr><td><code>--concurrency &lt;n&gt;</code></td><td>Máximo de execuções simultâneas. Padrão: 2.</td></tr><tr><td><code>--adapter &lt;name&gt;</code>, <code>--adapter-cmd &lt;cmd&gt;</code></td><td>Adaptador repassado a cada execução.</td></tr><tr><td><code>--implement-adapter</code>, <code>--implement-model</code>, <code>--implement-cmd</code></td><td>Roteamento da implementação, repassado a cada execução.</td></tr><tr><td><code>--review-adapter</code>, <code>--review-model</code>, <code>--review-cmd</code></td><td>Roteamento da revisão, repassado a cada execução.</td></tr><tr><td><code>--max-cycles &lt;n&gt;</code>, <code>--base &lt;ref&gt;</code></td><td>Limite de ciclos e base, repassados a cada execução.</td></tr><tr><td><code>--ack-high-risk</code>, <code>--no-plan</code></td><td>Opções repassadas a cada execução.</td></tr><tr><td><code>--json</code></td><td>Imprime o resultado agregado em JSON.</td></tr></tbody></table></div>
+<h2 id="cli-schema">sev schema<a class="anchor" href="#cli-schema" aria-label="Link para esta seção">#</a></h2>
+<p>Imprime em JSON o contrato completo da CLI: comandos, flags, campos de configuração, códigos de saída e campos do recibo.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> schema
+<span class="tok-k">sev</span> <span class="tok-f">--help</span></code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Flag</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td>Nenhuma</td><td><code>sev schema</code> não aceita argumentos, incluindo <code>--cwd</code>.</td></tr></tbody></table></div>
+<h2 id="cli-tasks-file">Formato do arquivo de tarefas paralelas<a class="anchor" href="#cli-tasks-file" aria-label="Link para esta seção">#</a></h2>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>tasks.json</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-json">[
+  <span class="tok-s">&quot;Corrigir typo no README&quot;</span>,
+  { <span class="tok-key">&quot;task&quot;</span>: <span class="tok-s">&quot;Adicionar teste do parser&quot;</span>, <span class="tok-key">&quot;plan&quot;</span>: <span class="tok-n">false</span> }
+]</code></pre></div>
+<p>Também é aceito Markdown com itens como <code>- [ ] Task 1</code>.</p></section><section class="doc-section" id="configuracao" data-title="Configuração"><div class="section-kicker">06 / 08</div><h2 class="section-title" id="configuracao-title">Configuração</h2>
+<h2 id="config-inferencia">Inferência zero-config e arquivo explícito<a class="anchor" href="#config-inferencia" aria-label="Link para esta seção">#</a></h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Situação</th><th scope="col">Comportamento</th><th scope="col">Recibo</th></tr></thead><tbody><tr><td>Sem <code>workflow.config.json</code></td><td>Usa os guards padrão e detecta os comandos de verificação pela stack.</td><td><code>configSource: &quot;inferred&quot;</code></td></tr><tr><td>Com <code>workflow.config.json</code></td><td>Lê o JSON e completa os campos ausentes com os valores padrão.</td><td><code>configSource: &quot;file&quot;</code></td></tr></tbody></table></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Stack</th><th scope="col">Detecção</th><th scope="col">Comandos</th></tr></thead><tbody><tr><td>Node.js</td><td><code>package.json</code>; gerenciador por lockfile ou campo <code>packageManager</code></td><td>Scripts existentes entre <code>typecheck</code>, <code>lint</code>, <code>test</code> e <code>build</code>, nessa ordem, com npm, pnpm, yarn ou bun.</td></tr><tr><td>Python</td><td><code>pytest.ini</code>, <code>pyproject.toml</code>, <code>setup.py</code> ou <code>requirements.txt</code></td><td><code>pytest</code></td></tr><tr><td>Go</td><td><code>go.mod</code></td><td><code>go test ./...</code></td></tr><tr><td>Rust</td><td><code>Cargo.toml</code></td><td><code>cargo test</code></td></tr><tr><td>Desconhecida</td><td>Nenhuma das anteriores</td><td>Um comando provisório que falha até você configurar <code>verifyCommands</code>.</td></tr></tbody></table></div>
+<div class="callout"><p>A detecção automática da stack acontece quando o arquivo não existe ou quando <code>sev init</code> o cria. Se você escrever um <code>workflow.config.json</code> manualmente e omitir <code>verifyCommands</code>, o valor padrão será <code>[&quot;npm test&quot;]</code>. Arrays informados substituem os arrays padrão.</p></div>
+<p>O arquivo fica na raiz do repositório e precisa ser um objeto JSON válido. Tipos inválidos geram erro de configuração (exit 4).</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>workflow.config.json</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-json">{
+  <span class="tok-key">&quot;verifyCommands&quot;</span>: [
+    <span class="tok-s">&quot;npm test&quot;</span>
+  ],
+  <span class="tok-key">&quot;protectedPaths&quot;</span>: [
+    <span class="tok-s">&quot;.env&quot;</span>,
+    <span class="tok-s">&quot;.env.*&quot;</span>,
+    <span class="tok-s">&quot;**/.env&quot;</span>,
+    <span class="tok-s">&quot;**/.env.*&quot;</span>,
+    <span class="tok-s">&quot;secrets/**&quot;</span>,
+    <span class="tok-s">&quot;**/secrets/**&quot;</span>
+  ],
+  <span class="tok-key">&quot;highRiskPatterns&quot;</span>: [
+    <span class="tok-s">&quot;migrations/**&quot;</span>,
+    <span class="tok-s">&quot;**/migrations/**&quot;</span>,
+    <span class="tok-s">&quot;auth/**&quot;</span>,
+    <span class="tok-s">&quot;**/auth/**&quot;</span>,
+    <span class="tok-s">&quot;**/*auth*&quot;</span>,
+    <span class="tok-s">&quot;**/schema.prisma&quot;</span>,
+    <span class="tok-s">&quot;**/*.sql&quot;</span>
+  ],
+  <span class="tok-key">&quot;forbidTestDeletion&quot;</span>: <span class="tok-n">true</span>,
+  <span class="tok-key">&quot;forbidTestWeakening&quot;</span>: <span class="tok-n">true</span>,
+  <span class="tok-key">&quot;maxFixCycles&quot;</span>: <span class="tok-n">3</span>,
+  <span class="tok-key">&quot;requireRedProof&quot;</span>: <span class="tok-n">false</span>,
+  <span class="tok-key">&quot;visualEvidence&quot;</span>: {
+    <span class="tok-key">&quot;enabled&quot;</span>: <span class="tok-n">false</span>,
+    <span class="tok-key">&quot;screenshots&quot;</span>: []
+  },
+  <span class="tok-key">&quot;runner&quot;</span>: {
+    <span class="tok-key">&quot;adapter&quot;</span>: <span class="tok-s">&quot;claude&quot;</span>,
+    <span class="tok-key">&quot;useWorktree&quot;</span>: <span class="tok-n">false</span>,
+    <span class="tok-key">&quot;timeoutMs&quot;</span>: <span class="tok-n">1800000</span>,
+    <span class="tok-key">&quot;reviewPanelMinRisk&quot;</span>: <span class="tok-s">&quot;low&quot;</span>
+  },
+  <span class="tok-key">&quot;execution&quot;</span>: {
+    <span class="tok-key">&quot;planMode&quot;</span>: <span class="tok-s">&quot;auto&quot;</span>
+  },
+  <span class="tok-key">&quot;phases&quot;</span>: {
+    <span class="tok-key">&quot;architect&quot;</span>: {}
+  }
+}</code></pre></div>
+<h2 id="config-campos">Campos gerais e execução<a class="anchor" href="#config-campos" aria-label="Link para esta seção">#</a></h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Campo</th><th scope="col">Padrão</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>verifyCommands</code></td><td>Detectado ou <code>[&quot;npm test&quot;]</code></td><td>Comandos executados sequencialmente. Qualquer saída diferente de zero reprova a verificação.</td></tr><tr><td><code>maxFixCycles</code></td><td><code>3</code></td><td>Inteiro positivo; limite padrão de ciclos de <code>sev run</code>.</td></tr><tr><td><code>visualEvidence</code></td><td><code>{ &quot;enabled&quot;: false }</code></td><td><code>enabled</code>, <code>previewUrl</code> e <code>screenshots</code>. Evidências passadas pela CLI são registradas independentemente dessa opção.</td></tr><tr><td><code>execution.defaultAdapter</code></td><td>Não definido</td><td>Adaptador padrão; tem precedência sobre <code>runner.adapter</code>.</td></tr><tr><td><code>execution.defaultWorktree</code></td><td><code>false</code></td><td>Usa worktree quando nenhuma flag de worktree é passada. Substitui <code>runner.useWorktree</code>.</td></tr><tr><td><code>execution.planMode</code></td><td><code>&quot;auto&quot;</code></td><td><code>never</code>: planeja só com <code>--plan</code>. <code>auto</code>: planeja tarefas complexas. <code>always</code>: planeja sempre.</td></tr><tr><td><code>runner.adapter</code></td><td><code>&quot;claude&quot;</code></td><td>Adaptador global.</td></tr><tr><td><code>runner.adapterCmd</code></td><td>Não definido</td><td>Comando do adaptador personalizado.</td></tr><tr><td><code>runner.useWorktree</code></td><td><code>false</code></td><td>Ativa worktree por padrão.</td></tr><tr><td><code>runner.timeoutMs</code></td><td><code>1800000</code></td><td>Tempo limite de cada chamada de adaptador, em milissegundos (30 minutos).</td></tr></tbody></table></div>
+<p>Nos padrões de caminho, <code>**</code> atravessa diretórios, <code>*</code> fica dentro de um segmento e <code>?</code> corresponde a um caractere.</p>
+<h2 id="config-phases">phases e painel de revisão<a class="anchor" href="#config-phases" aria-label="Link para esta seção">#</a></h2>
+<p><code>phases</code> aceita apenas <code>architect</code> na v0.5.0. Implementação e revisão são configuradas em <code>runner.implement</code> e <code>runner.review</code>. Veja a <a href="#roteamento">precedência completa do roteamento</a>.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>workflow.config.json</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-json">{
+  <span class="tok-key">&quot;phases&quot;</span>: {
+    <span class="tok-key">&quot;architect&quot;</span>: {
+      <span class="tok-key">&quot;adapter&quot;</span>: <span class="tok-s">&quot;codex&quot;</span>,
+      <span class="tok-key">&quot;model&quot;</span>: <span class="tok-s">&quot;strong-model&quot;</span>,
+      <span class="tok-key">&quot;extraArgs&quot;</span>: []
+    }
+  },
+  <span class="tok-key">&quot;runner&quot;</span>: {
+    <span class="tok-key">&quot;implement&quot;</span>: {
+      <span class="tok-key">&quot;adapter&quot;</span>: <span class="tok-s">&quot;claude&quot;</span>
+    },
+    <span class="tok-key">&quot;review&quot;</span>: {
+      <span class="tok-key">&quot;adapter&quot;</span>: <span class="tok-s">&quot;codex&quot;</span>
+    },
+    <span class="tok-key">&quot;reviewPanel&quot;</span>: [
+      {
+        <span class="tok-key">&quot;adapter&quot;</span>: <span class="tok-s">&quot;codex&quot;</span>,
+        <span class="tok-key">&quot;label&quot;</span>: <span class="tok-s">&quot;general-reviewer&quot;</span>,
+        <span class="tok-key">&quot;role&quot;</span>: <span class="tok-s">&quot;general&quot;</span>
+      },
+      {
+        <span class="tok-key">&quot;adapter&quot;</span>: <span class="tok-s">&quot;claude&quot;</span>,
+        <span class="tok-key">&quot;label&quot;</span>: <span class="tok-s">&quot;data-reviewer&quot;</span>,
+        <span class="tok-key">&quot;role&quot;</span>: <span class="tok-s">&quot;data&quot;</span>
+      }
+    ],
+    <span class="tok-key">&quot;reviewPanelMinRisk&quot;</span>: <span class="tok-s">&quot;high&quot;</span>,
+    <span class="tok-key">&quot;autoSpecialists&quot;</span>: <span class="tok-n">true</span>
+  }
+}</code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Campo</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>phases.architect</code>, <code>runner.architect</code></td><td>Roteamento do arquiteto. <code>phases.architect</code> tem prioridade.</td></tr><tr><td><code>runner.implement</code>, <code>runner.review</code></td><td><code>adapter</code>, <code>model</code>, <code>adapterCmd</code>, <code>extraArgs</code>.</td></tr><tr><td><code>runner.reviewPanel</code></td><td>Lista de revisores; cada um exige <code>adapter</code>. O <code>label</code> padrão é <code>reviewer-&lt;n&gt;</code> e o <code>role</code> padrão é <code>general</code>.</td></tr><tr><td><code>runner.reviewPanelMinRisk</code></td><td><code>low</code>, <code>medium</code> ou <code>high</code>. Padrão: <code>low</code>.</td></tr><tr><td><code>runner.autoSpecialists</code>, <code>execution.autoSpecialists</code></td><td>Ativa especialistas automáticos. <code>runner.autoSpecialists</code> tem prioridade.</td></tr></tbody></table></div>
+<h2 id="config-guards">Guards integrados<a class="anchor" href="#config-guards" aria-label="Link para esta seção">#</a></h2>
+<p>Na v0.5.0 não existe uma chave de configuração chamada <code>guards</code>. Os guards integrados são campos de primeiro nível; <code>guards</code> é o nome do bloco de resultados no recibo.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Campo</th><th scope="col">Padrão</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>protectedPaths</code></td><td><code>[&quot;.env&quot;, &quot;.env.*&quot;, &quot;**/.env&quot;, &quot;**/.env.*&quot;, &quot;secrets/**&quot;, &quot;**/secrets/**&quot;]</code></td><td>Caminhos que o agente não pode alterar.</td></tr><tr><td><code>highRiskPatterns</code></td><td><code>[&quot;migrations/**&quot;, &quot;**/migrations/**&quot;, &quot;auth/**&quot;, &quot;**/auth/**&quot;, &quot;**/*auth*&quot;, &quot;**/schema.prisma&quot;, &quot;**/*.sql&quot;]</code></td><td>Caminhos classificados como alto risco.</td></tr><tr><td><code>forbidTestDeletion</code></td><td><code>true</code></td><td>Bloqueia exclusão de arquivos de teste.</td></tr><tr><td><code>forbidTestWeakening</code></td><td><code>true</code></td><td>Bloqueia testes desativados, focados ou com menos asserções.</td></tr><tr><td><code>requireRedProof</code></td><td><code>false</code></td><td>Exige uma prova vermelha registrada cujo comando passe na verificação atual.</td></tr></tbody></table></div>
+<h2 id="config-extensoes">customGuards e customSpecialists<a class="anchor" href="#config-extensoes" aria-label="Link para esta seção">#</a></h2>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>workflow.config.json</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-json">{
+  <span class="tok-key">&quot;customGuards&quot;</span>: [
+    {
+      <span class="tok-key">&quot;name&quot;</span>: <span class="tok-s">&quot;no-console&quot;</span>,
+      <span class="tok-key">&quot;command&quot;</span>: <span class="tok-s">&quot;! grep -rn console.log src/&quot;</span>,
+      <span class="tok-key">&quot;onFail&quot;</span>: <span class="tok-s">&quot;block&quot;</span>,
+      <span class="tok-key">&quot;pathPatterns&quot;</span>: [
+        <span class="tok-s">&quot;src/**&quot;</span>
+      ]
+    },
+    {
+      <span class="tok-key">&quot;name&quot;</span>: <span class="tok-s">&quot;bundle-size&quot;</span>,
+      <span class="tok-key">&quot;command&quot;</span>: <span class="tok-s">&quot;npm run size-limit&quot;</span>,
+      <span class="tok-key">&quot;onFail&quot;</span>: <span class="tok-s">&quot;warn&quot;</span>
+    }
+  ],
+  <span class="tok-key">&quot;customSpecialists&quot;</span>: [
+    {
+      <span class="tok-key">&quot;name&quot;</span>: <span class="tok-s">&quot;i18n&quot;</span>,
+      <span class="tok-key">&quot;pathPatterns&quot;</span>: [
+        <span class="tok-s">&quot;locales/**&quot;</span>
+      ],
+      <span class="tok-key">&quot;instructions&quot;</span>: <span class="tok-s">&quot;Check that every user-facing string is translated.&quot;</span>,
+      <span class="tok-key">&quot;adapter&quot;</span>: <span class="tok-s">&quot;codex&quot;</span>
+    }
+  ]
+}</code></pre></div>
+<p>Um <code>customGuards</code> exige <code>name</code> e <code>command</code>. Se <code>pathPatterns</code> estiver definido, o guard só roda quando algum arquivo alterado corresponde a um padrão. <code>onFail</code> pode ser <code>block</code> (padrão, exit 2) ou <code>warn</code> (registra aviso sem bloquear).</p>
+<p>Um <code>customSpecialists</code> exige <code>name</code>, <code>pathPatterns</code> e <code>instructions</code>, e aceita <code>adapter</code>, <code>model</code> e <code>adapterCmd</code>. Ele entra na revisão sempre que um arquivo alterado corresponde aos padrões, inclusive em execuções com revisor único e independentemente de <code>autoSpecialists</code>.</p>
+<h2 id="config-e2e">Testes E2E e evidência visual<a class="anchor" href="#config-e2e" aria-label="Link para esta seção">#</a></h2>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>workflow.config.json</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-json">{
+  <span class="tok-key">&quot;e2e&quot;</span>: {
+    <span class="tok-key">&quot;commands&quot;</span>: [
+      <span class="tok-s">&quot;npx playwright test&quot;</span>
+    ],
+    <span class="tok-key">&quot;startServerCommand&quot;</span>: <span class="tok-s">&quot;npm run dev&quot;</span>,
+    <span class="tok-key">&quot;readyUrl&quot;</span>: <span class="tok-s">&quot;http://localhost:3000&quot;</span>,
+    <span class="tok-key">&quot;readyTimeoutMs&quot;</span>: <span class="tok-n">15000</span>,
+    <span class="tok-key">&quot;screenshotPath&quot;</span>: <span class="tok-s">&quot;artifacts/home.png&quot;</span>,
+    <span class="tok-key">&quot;previewUrl&quot;</span>: <span class="tok-s">&quot;http://localhost:3000&quot;</span>,
+    <span class="tok-key">&quot;runWhenPathsMatch&quot;</span>: [
+      <span class="tok-s">&quot;src/**&quot;</span>,
+      <span class="tok-s">&quot;app/**&quot;</span>
+    ]
+  }
+}</code></pre></div>
+<p>Quando <code>e2e.commands</code> não está vazio e <code>runWhenPathsMatch</code> está vazio ou corresponde a um arquivo alterado, <code>verify</code> inicia <code>startServerCommand</code> em um grupo de processos próprio, aguarda <code>readyUrl</code> responder com HTTP 2xx–4xx e executa os comandos. O servidor é sempre encerrado ao final, com SIGTERM e depois SIGKILL.</p>
+<p>O resultado fica em <code>receipt.e2e</code>. Uma captura existente em <code>screenshotPath</code> e a <code>previewUrl</code> entram em <code>visualEvidence</code>. Falha de um comando E2E ou tempo esgotado para iniciar o servidor reprova a verificação com exit 1. O padrão de <code>readyTimeoutMs</code> é <code>15000</code>.</p>
+<h2 id="config-monorepo">Monorepo<a class="anchor" href="#config-monorepo" aria-label="Link para esta seção">#</a></h2>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>workflow.config.json</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-json">{
+  <span class="tok-key">&quot;verifyCommands&quot;</span>: [
+    <span class="tok-s">&quot;npm test&quot;</span>
+  ],
+  <span class="tok-key">&quot;verifyScope&quot;</span>: <span class="tok-s">&quot;affected&quot;</span>,
+  <span class="tok-key">&quot;packages&quot;</span>: [
+    {
+      <span class="tok-key">&quot;name&quot;</span>: <span class="tok-s">&quot;web&quot;</span>,
+      <span class="tok-key">&quot;path&quot;</span>: <span class="tok-s">&quot;packages/web&quot;</span>,
+      <span class="tok-key">&quot;verifyCommands&quot;</span>: [
+        <span class="tok-s">&quot;npm test&quot;</span>
+      ]
+    },
+    {
+      <span class="tok-key">&quot;name&quot;</span>: <span class="tok-s">&quot;api&quot;</span>,
+      <span class="tok-key">&quot;path&quot;</span>: <span class="tok-s">&quot;packages/api&quot;</span>,
+      <span class="tok-key">&quot;verifyCommands&quot;</span>: [
+        <span class="tok-s">&quot;npm test&quot;</span>
+      ]
+    }
+  ]
+}</code></pre></div>
+<p><code>verifyScope</code> aceita <code>&quot;all&quot;</code> (padrão) ou <code>&quot;affected&quot;</code>. Com <code>&quot;affected&quot;</code>, só os pacotes tocados pelo diff são verificados, cada um em seu próprio diretório.</p>
+<p>Se <code>packages</code> for omitido, o Severance descobre os pacotes em <code>workspaces</code> do <code>package.json</code> raiz: entram os diretórios cujo <code>package.json</code> tem um script <code>test</code>. Se um arquivo da raiz ou compartilhado mudar, ou se nenhum pacote corresponder, os <code>verifyCommands</code> da raiz são executados. O recibo registra a decisão em <code>affectedPackages</code>.</p>
+<h2 id="config-notificacoes">Notificações<a class="anchor" href="#config-notificacoes" aria-label="Link para esta seção">#</a></h2>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>workflow.config.json</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-json">{
+  <span class="tok-key">&quot;execution&quot;</span>: {
+    <span class="tok-key">&quot;notify&quot;</span>: <span class="tok-s">&quot;webhook&quot;</span>,
+    <span class="tok-key">&quot;notifyWebhookUrl&quot;</span>: <span class="tok-s">&quot;https://example.com/hooks/severance&quot;</span>
+  }
+}</code></pre></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Valor de <code>execution.notify</code></th><th scope="col">Comportamento</th></tr></thead><tbody><tr><td><code>&quot;none&quot;</code></td><td>Sem notificação (padrão).</td></tr><tr><td><code>&quot;os&quot;</code></td><td><code>osascript</code> no macOS e <code>notify-send</code> no Linux.</td></tr><tr><td><code>&quot;webhook&quot;</code></td><td>Envia um POST JSON para <code>execution.notifyWebhookUrl</code>.</td></tr></tbody></table></div>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Payload do webhook</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-json">{ <span class="tok-key">&quot;runId&quot;</span>: <span class="tok-s">&quot;...&quot;</span>, <span class="tok-key">&quot;status&quot;</span>: <span class="tok-s">&quot;passed&quot;</span>, <span class="tok-key">&quot;task&quot;</span>: <span class="tok-s">&quot;...&quot;</span>, <span class="tok-key">&quot;branch&quot;</span>: <span class="tok-n">null</span>, <span class="tok-key">&quot;durationMs&quot;</span>: <span class="tok-n">0</span>, <span class="tok-key">&quot;cyclesUsed&quot;</span>: <span class="tok-n">1</span>, <span class="tok-key">&quot;prUrl&quot;</span>: <span class="tok-n">null</span> }</code></pre></div>
+<p>As flags <code>--notify [os|webhook]</code> e <code>--notify-url &lt;url&gt;</code> substituem a configuração. Uma falha na notificação nunca reprova a execução; o resultado é registrado no campo <code>notification</code> do relatório.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">sev</span> run <span class="tok-s">&quot;Corrigir validação do formulário&quot;</span> <span class="tok-f">--notify</span> os
+<span class="tok-k">sev</span> run <span class="tok-s">&quot;Corrigir validação do formulário&quot;</span> <span class="tok-f">--notify</span> webhook <span class="tok-f">--notify-url</span> https://example.com/hooks/<span class="tok-k">severance</span></code></pre></div></section><section class="doc-section" id="guards" data-title="Guards, benchmark e qualidade"><div class="section-kicker">07 / 08</div><h2 class="section-title" id="guards-title">Guards, benchmark e qualidade</h2>
+<h2 id="guards-tabela">Guards determinísticos<a class="anchor" href="#guards-tabela" aria-label="Link para esta seção">#</a></h2>
+<p><code>sev verify</code> analisa o diff e os arquivos não rastreados. Os artefatos de execução do workflow não entram no diff.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Guard</th><th scope="col">O que detecta</th><th scope="col">Configuração</th><th scope="col">Exit</th></tr></thead><tbody><tr><td><code>protectedPaths</code></td><td>Alteração em caminho protegido, incluindo a origem de um arquivo renomeado.</td><td><code>protectedPaths</code></td><td>2</td></tr><tr><td><code>testDeletion</code></td><td>Arquivo de teste excluído ou renomeado para um caminho que não é de teste.</td><td><code>forbidTestDeletion</code></td><td>2</td></tr><tr><td><code>testWeakening</code></td><td>Adição de <code>.skip</code>, <code>.only</code>, <code>xit(</code>, <code>xtest(</code> ou <code>xdescribe(</code> em testes, incluindo arquivos não rastreados.</td><td><code>forbidTestWeakening</code></td><td>2</td></tr><tr><td><code>testWeakening</code></td><td>Arquivo de teste modificado com mais asserções removidas do que adicionadas, sem novo caso de teste.</td><td><code>forbidTestWeakening</code></td><td>2</td></tr><tr><td><code>redProof</code></td><td>Ausência de prova vermelha, ou comando registrado que ainda falha.</td><td><code>requireRedProof</code></td><td>2</td></tr><tr><td><code>customGuards</code></td><td>Comando personalizado que falha.</td><td><code>customGuards</code></td><td>2 com <code>block</code>; aviso com <code>warn</code></td></tr><tr><td>Risco alto</td><td>Arquivo alterado corresponde a <code>highRiskPatterns</code> sem <code>--ack-high-risk</code>.</td><td><code>highRiskPatterns</code></td><td>3</td></tr><tr><td>Comandos e E2E</td><td>Falha em <code>verifyCommands</code> ou em comando E2E; tempo esgotado do servidor E2E.</td><td><code>verifyCommands</code>, <code>e2e</code></td><td>1</td></tr><tr><td>Integridade do recibo</td><td><code>sev ci-check</code>: recibo ausente, reprovado ou com hash diferente do diff atual.</td><td>—</td><td>2</td></tr></tbody></table></div>
+<h3 id="risco">Classificação de risco<a class="anchor" href="#risco" aria-label="Link para esta seção">#</a></h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Nível</th><th scope="col">Critério</th></tr></thead><tbody><tr><td><code>high</code></td><td>Algum caminho alterado corresponde a <code>highRiskPatterns</code>.</td></tr><tr><td><code>medium</code></td><td>Mudança em manifesto de dependências, lockfile, Docker ou CI, ou pelo menos 10 arquivos alterados.</td></tr><tr><td><code>low</code></td><td>Demais mudanças.</td></tr></tbody></table></div>
+<h3 id="red-green">Prova vermelho → verde<a class="anchor" href="#red-green" aria-label="Link para esta seção">#</a></h3>
+<p>Para exigir que uma correção comece com um teste falhando, defina <code>&quot;requireRedProof&quot;: true</code>. Antes de corrigir, rode <code>sev record-red --cmd &quot;&lt;command&gt;&quot;</code>. Durante <code>verify</code>, o mesmo comando é executado novamente e o resultado fica em <code>redToGreen</code>.</p>
+<h2 id="exit-codes">Códigos de saída<a class="anchor" href="#exit-codes" aria-label="Link para esta seção">#</a></h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Código</th><th scope="col">Significado</th><th scope="col">Ação da skill</th></tr></thead><tbody><tr><td><code>0</code></td><td>Aprovado.</td><td>Seguir para a revisão ou entrega.</td></tr><tr><td><code>1</code></td><td>Comando de verificação falhou, <code>record-red</code> não registrou falha, ou o limite de ciclos foi atingido.</td><td>Ler a saída, corrigir e verificar novamente.</td></tr><tr><td><code>2</code></td><td>Violação de guard, ou recibo inválido no <code>ci-check</code>.</td><td>Desfazer a violação e verificar novamente.</td></tr><tr><td><code>3</code></td><td>Mudança de alto risco que exige aprovação humana.</td><td>Parar e pedir aprovação explícita. Nunca usar <code>--ack-high-risk</code> por conta própria.</td></tr><tr><td><code>4</code></td><td>Erro de uso ou de ambiente: flag inválida, configuração inválida, diretório fora de um repositório Git ou captura ausente.</td><td>Corrigir a chamada ou o ambiente.</td></tr></tbody></table></div>
+<p>Quando várias condições ocorrem no mesmo <code>verify</code>, a precedência é: violação de guard (2) &gt; falha de comando (1) &gt; alto risco não aprovado (3) &gt; aprovado (0).</p>
+<h2 id="benchmark">Benchmark<a class="anchor" href="#benchmark" aria-label="Link para esta seção">#</a></h2>
+<p>Resultados registrados em <code>benchmarks/results.json</code> em 26/12/2026, às 16:43 (horário de Brasília), com Node.js v24.24.0 em linux/x64.</p>
+<h3 id="benchmark-guards">Cenários de guards<a class="anchor" href="#benchmark-guards" aria-label="Link para esta seção">#</a></h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Cenário</th><th scope="col">Exit esperado</th><th scope="col">Exit obtido</th><th scope="col">Resultado</th></tr></thead><tbody><tr><td>Mudança limpa é aprovada</td><td>0</td><td>0</td><td>Correto</td></tr><tr><td>Caminho protegido editado (<code>.env</code>)</td><td>2</td><td>2</td><td>Correto</td></tr><tr><td>Arquivo de teste excluído</td><td>2</td><td>2</td><td>Correto</td></tr><tr><td><code>.skip</code> adicionado a um teste</td><td>2</td><td>2</td><td>Correto</td></tr><tr><td>Redução líquida de asserções</td><td>2</td><td>2</td><td>Correto</td></tr><tr><td>Caminho de alto risco (<code>migrations/</code>)</td><td>3</td><td>3</td><td>Correto</td></tr><tr><td>Recibo desatualizado (<code>ci-check</code> após edição)</td><td>2</td><td>2</td><td>Correto</td></tr></tbody></table></div>
+<p>Resultado: <strong>7/7 (100%)</strong>. O primeiro cenário confirma que uma mudança limpa passa; os outros seis confirmam bloqueios e escalonamentos.</p>
+<h3 id="benchmark-latencia">Latência de verify<a class="anchor" href="#benchmark-latencia" aria-label="Link para esta seção">#</a></h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Execuções</th><th scope="col">Mediana (ms)</th><th scope="col">p95 (ms)</th><th scope="col">Mínimo (ms)</th><th scope="col">Máximo (ms)</th></tr></thead><tbody><tr><td>10</td><td>110,3</td><td>123</td><td>104,7</td><td>123</td></tr></tbody></table></div>
+<p>A latência inclui a inicialização do Node.js e um comando de verificação trivial em um repositório Git de exemplo, após uma execução de aquecimento. Em um projeto real, o tempo dos seus testes e builds se soma a esse custo.</p>
+<h3 id="benchmark-overhead">Tamanho do contrato e das skills<a class="anchor" href="#benchmark-overhead" aria-label="Link para esta seção">#</a></h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Arquivo</th><th scope="col">Linhas</th><th scope="col">Caracteres</th><th scope="col">Tokens estimados</th></tr></thead><tbody><tr><td><code>AGENTS.md</code></td><td>47</td><td>2598</td><td>650</td></tr><tr><td><code>.workflow/skills/implement/SKILL.md</code></td><td>18</td><td>1643</td><td>411</td></tr><tr><td><code>.workflow/skills/adversarial-review/SKILL.md</code></td><td>30</td><td>1700</td><td>425</td></tr><tr><td><code>.workflow/skills/risk-escalation/SKILL.md</code></td><td>29</td><td>1336</td><td>334</td></tr></tbody></table></div>
+<p>Os tokens são estimados como o número de caracteres dividido por 4, arredondado para cima.</p>
+<h2 id="desenvolvimento">Reproduzir testes e benchmark<a class="anchor" href="#desenvolvimento" aria-label="Link para esta seção">#</a></h2>
+<p>A suíte da v0.5.0 tem 59 testes, distribuídos em <code>tests/cli.test.ts</code>, <code>tests/v1.test.ts</code>, <code>tests/wave1.test.ts</code>, <code>tests/install.test.ts</code> e <code>tests/wave2.test.ts</code>.</p>
+<div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">npm</span> install
+<span class="tok-k">npm</span> run build
+<span class="tok-k">npm</span> test
+<span class="tok-k">npm</span> run bench</code></pre></div>
+<p><code>npm run bench</code> recompila o projeto e regrava <code>benchmarks/results.json</code>.</p></section><section class="doc-section" id="comparativo" data-title="Comparativo"><div class="section-kicker">08 / 08</div><h2 class="section-title" id="comparativo-title">Comparativo</h2>
+<p>O Severance se concentra em executar gates fora do modelo e separar implementação de revisão, usando qualquer CLI de agente. As alternativas abaixo são conjuntos de skills que orientam o agente dentro da própria sessão. A comparação resume a documentação pública de cada projeto em dezembro de 2026.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Aspecto</th><th scope="col">Severance</th><th scope="col"><a href="https://github.com/cursor/plugins/tree/main/pstack" rel="noopener noreferrer" target="_blank">pstack</a></th><th scope="col"><a href="https://github.com/obra/superpowers" rel="noopener noreferrer" target="_blank">Superpowers</a></th><th scope="col"><a href="https://github.com/mattpocock/skills" rel="noopener noreferrer" target="_blank">Matt Pocock</a></th></tr></thead><tbody><tr><td>Abordagem</td><td>CLI sem dependências de runtime, mais uma skill orquestradora.</td><td>Plugin com princípios, skills e playbooks, acionados principalmente por <code>/poteto-mode</code>.</td><td>Metodologia completa baseada em skills composáveis que são acionadas automaticamente.</td><td>Skills pequenas, editáveis e composáveis; o desenvolvedor mantém o controle do processo.</td></tr><tr><td>Início do trabalho</td><td>Triagem automática: tarefas simples vão direto à implementação; as complexas são divididas em slices.</td><td>Executa <code>/setup-pstack</code> para escolher modelos e orçamento de raciocínio; depois usa <code>/poteto-mode</code>.</td><td>O agente esclarece a especificação, apresenta o design para aprovação e cria um plano detalhado.</td><td>Configuração por repositório com <code>/setup-matt-pocock-skills</code>; sessões de perguntas como <code>/grill-with-docs</code> alinham requisitos.</td></tr><tr><td>Verificação</td><td>Guards determinísticos, comandos do projeto, E2E e recibo com hash do diff.</td><td>Playbooks e princípios que buscam código verificável e de maior qualidade.</td><td>Ênfase em TDD red/green, YAGNI e DRY.</td><td>Skill <code>/tdd</code> com ciclo red-green-refactor.</td></tr><tr><td>Revisão</td><td>Processo novo após a verificação; painel configurável e especialistas por risco.</td><td>Fluxos multimodelo e painel de revisão com modelos configuráveis.</td><td>Desenvolvimento com subagentes, que inspecionam e revisam o trabalho.</td><td><code>/code-review</code> avalia padrões do repositório e aderência à especificação em subagentes paralelos.</td></tr><tr><td>Modelos e CLIs</td><td>Roteamento por fase entre Claude Code, Codex, Cursor, OpenCode ou comando personalizado.</td><td>Criado para Cursor, com suporte a Claude Code; modelos por papel.</td><td>Integrações com várias CLIs e editores, incluindo Claude Code, Codex, Cursor e OpenCode.</td><td>Funciona com qualquer modelo; instalação como plugin ou cópia das skills.</td></tr><tr><td>Papel da pessoa</td><td>Faz o pedido e analisa a entrega; aprova explicitamente mudanças de alto risco.</td><td>Escolhe o modo e pode iniciar vários agentes em paralelo.</td><td>Participa da definição e aprova o design antes da implementação.</td><td>Conduz o processo escolhendo quais skills usar e responde às perguntas de alinhamento.</td></tr><tr><td>Entrega e auditoria</td><td>Recibos, <code>sev ci-check</code>, <code>sev pr-summary</code>, PR em rascunho e telemetria local.</td><td>Playbooks que cobrem desde investigação até correção de bugs e trabalho durante a noite.</td><td>Planos e revisões conduzidos pelas skills.</td><td>Glossário, ADRs e integração com o rastreador de tarefas configurado.</td></tr></tbody></table></div>
+<h2 id="comparativo-escolha">Quando escolher cada um<a class="anchor" href="#comparativo-escolha" aria-label="Link para esta seção">#</a></h2>
+<ul><li><strong>Severance:</strong> quando você quer comprovação mecânica independente do modelo, recibos verificáveis no CI e liberdade para combinar CLIs diferentes em cada fase.</li><li><strong>pstack:</strong> quando você trabalha principalmente no Cursor e quer playbooks e paralelismo com modelos definidos por papel.</li><li><strong>Superpowers:</strong> quando prefere uma metodologia guiada, com discussão do design e aprovação antes de implementar.</li><li><strong>Matt Pocock:</strong> quando quer adotar práticas isoladas, como alinhamento de requisitos, modelagem de domínio e TDD, mantendo controle direto sobre o fluxo.</li></ul>
+<p>Essas abordagens podem coexistir: <code>sev verify</code> verifica o diff atual independentemente de qual agente ou conjunto de skills produziu a mudança.</p></section>
+<footer class="footer"><span>Severance (sev) v0.5.0 — Separating who builds from who verifies.</span><a href="#visao-geral">Voltar ao topo ↑</a></footer>
+</main>
+<aside class="toc" aria-label="Nesta seção"><div class="toc-title">Nesta seção</div><nav id="toc-links"></nav></aside>
+</div>
+<dialog id="search-dialog" aria-label="Buscar na documentação">
+<div class="search-box"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="search-input" type="search" placeholder="Buscar seções, comandos ou configuração…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="search-results" aria-autocomplete="list"><button type="button" class="search-close" id="search-close" aria-label="Fechar busca"><kbd>Esc</kbd></button></div>
+<div id="search-results" class="search-results" role="listbox" aria-label="Resultados da busca"></div>
+<div class="search-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> navegar</span><span><kbd>Enter</kbd> abrir</span><span><kbd>Esc</kbd> fechar</span></div>
+</dialog>
+<div id="live" class="sr-only" aria-live="polite"></div>
+</body>
+</html>
