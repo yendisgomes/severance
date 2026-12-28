@@ -19,6 +19,7 @@ import { specialistSection, specialistTriggers } from "./specialists.js";
 import { resumePlannedRun as resumePlanned, runPlanned as runPlannedSlices } from "./slices.js";
 import { customSpecialistSection, customSpecialistTriggers } from "./specialists.js";
 import type { CustomSpecialist, NotifyMode } from "./config.js";
+import { approvalReasons, criteriaLines, readLocked, writeDraft, writeLocked, type LockedContract } from "./contract.js";
 import { notifyCompletion, type NotificationResult } from "./notify.js";
 import { appendTelemetry, type TelemetryPhase } from "./telemetry.js";
 import { openPr, type OpenPrResult } from "./open-pr.js";
@@ -206,6 +207,9 @@ export function summarizeVerifyFailures(receipt: Receipt): string[] {
       out.push(`verify command \`${c.command}\` exited ${c.exitCode ?? "null"}${output ? `:\n${clip(output, 3000)}` : ""}`);
     }
   }
+  for (const c of receipt.contract?.criteria ?? []) {
+    if (c.status === "failed") out.push(`acceptance criterion "${c.id}" is not met: ${c.statement}\n\`${c.command}\` exited ${c.exitCode ?? "null"}${c.output ? `:\n${c.output}` : ""}`);
+  }
   for (const c of receipt.e2e?.commands ?? []) {
     if (c.exitCode !== 0) {
       const output = [c.stdout.trim(), c.stderr.trim()].filter(Boolean).join("\n");
@@ -213,6 +217,32 @@ export function summarizeVerifyFailures(receipt: Receipt): string[] {
     }
   }
   return out;
+}
+
+/**
+ * The contract locked in the checkout, when it belongs to this task. One locked by hand covers
+ * whatever is run next in the checkout, except the independent tasks of run-parallel.
+ */
+export function contractForTask(root: string, task: string): LockedContract | null {
+  const locked = readLocked(root);
+  if (!locked) return null;
+  return locked.contract.task === task || (locked.source === "manual" && !process.env.AW_PARALLEL_CHILD) ? locked : null;
+}
+
+export function approvalRequest(locked: LockedContract, cfg: WorkflowConfig, repoRoot: string, workdir: string): string | null {
+  const reasons = approvalReasons(locked, cfg.acceptance.approvalMinRisk);
+  if (reasons.length === 0) return null;
+  const where = path.relative(repoRoot, workdir);
+  return `the acceptance contract needs human approval before implementation: ${reasons.join("; ")}. Review ${path.join(where, ".workflow/acceptance.json")} and run "sev contract --approve${where ? ` --cwd ${where}` : ""}"`;
+}
+
+/** Tell the implementer what will be checked. The runner evaluates its own copy. */
+export function contractSection(locked: LockedContract, final: boolean): string[] {
+  return [
+    "## Acceptance contract (frozen; do not edit .workflow/acceptance.json)",
+    final ? "The runner checks every criterion after you finish:" : "The runner checks these after the last slice:",
+    ...criteriaLines(locked.contract),
+  ];
 }
 
 function implementPrompt(workdir: string, task: string, cycle: number, maxCycles: number, failures: string[], base: string | undefined, extra: string[] = []): string {
@@ -263,6 +293,9 @@ function reviewPrompt(workdir: string, task: string, receipt: Receipt, base: str
     "- Edge cases, error paths, and regressions in callers or public contracts.",
     "- Tests were not deleted, skipped, or weakened; the receipt status is passed.",
     "",
+    ...(receipt.contract
+      ? ["- Acceptance contract (in the receipt): for each criterion, confirm that its evidence really proves the statement. A trivial, hard-coded, or unrelated check is a critical issue.", ""]
+      : []),
     ...(extra.length > 0 ? [...extra, ""] : []),
     ...(customInstructions !== undefined ? customSpecialistSection(role, customInstructions) : specialistSection(role as ReviewRole, workdir)),
     "## Verification receipt (.workflow/last-receipt.json)",
@@ -333,6 +366,10 @@ export function formatRunReport(report: RunReport): string {
     lines.push(`- Pull request: ${report.prUrl}`);
   }
   if (report.notification) lines.push(`- Notification (${report.notification.mode}): ${report.notification.status} — ${report.notification.detail}`);
+  if (report.receipt?.contract) {
+    lines.push(`- Acceptance contract${report.receipt.contract.approved ? " (approved)" : ""}:`);
+    for (const c of report.receipt.contract.criteria) lines.push(`  - ${c.id}: ${c.status} — ${c.statement}`);
+  }
   if (report.receipt?.affectedPackages) {
     const a = report.receipt.affectedPackages;
     lines.push(`- Monorepo scope: affected (${a.source}); ${a.reason}`);
@@ -492,6 +529,7 @@ export interface LoopContext {
   extraVerifyCommands?: string[];
   sliceIndex?: number;
   sliceCount?: number;
+  contract?: LockedContract | "deferred" | "none";
 }
 
 export function run(opts: RunOptions): RunReport {
@@ -578,7 +616,11 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
     return report;
   }
 
-  if (useWorktree && !ctx) {
+  const own = ctx ? null : contractForTask(repoRoot, opts.task);
+  const contract = ctx ? (ctx.contract ?? "none") : (own ?? "none");
+  const blocked = own ? approvalRequest(own, cfg, repoRoot, repoRoot) : null;
+
+  if (useWorktree && !ctx && !blocked) {
     if (headCommit(repoRoot) === null) throw new RunError("--worktree requires at least one commit");
     ensureGitignore(repoRoot);
     branch = `sev/${slugify(opts.task)}-${shortId}`;
@@ -599,6 +641,10 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
       cpSync(skillsSrc, path.join(wtAbs, ".workflow", "skills"), { recursive: true });
     }
     workdir = wtAbs;
+    if (own) {
+      writeLocked(workdir, own);
+      writeDraft(workdir, own.contract);
+    }
   }
 
   const promptDir = path.join(workdir, ".workflow", "prompts", ctx?.promptPrefix ? `${runId}-${ctx.promptPrefix}` : runId);
@@ -611,9 +657,15 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
   let exitCode = 1;
   let reason = "";
   let lastReceipt: Receipt | null = null;
+  if (blocked) {
+    status = "needs_human_approval";
+    exitCode = 3;
+    reason = `${blocked}, then run the task again.`;
+  }
+  const contractExtra = typeof contract === "string" ? [] : contractSection(contract, true);
 
-  for (let cycle = 1; cycle <= maxCycles; cycle++) {
-    const implPrompt = implementPrompt(workdir, opts.task, cycle, maxCycles, failures, verifyBase, ctx?.implementExtra ?? []);
+  for (let cycle = 1; cycle <= maxCycles && !blocked; cycle++) {
+    const implPrompt = implementPrompt(workdir, opts.task, cycle, maxCycles, failures, verifyBase, [...(ctx?.implementExtra ?? []), ...(ctx?.implementExtra && contractExtra.length > 0 ? [""] : []), ...contractExtra]);
     const implPromptFile = path.join(promptDir, `cycle-${cycle}-implement.md`);
     writeFileSync(implPromptFile, implPrompt);
     const scope = scopeLabel(ctx, cycle, maxCycles);
@@ -660,6 +712,7 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
       ackHighRisk: opts.ackHighRisk,
       previewUrl: opts.previewUrl,
       screenshots: opts.screenshots,
+      contract,
     });
     lastReceipt = v.receipt;
     const vFailures = v.exitCode === 0 ? [] : summarizeVerifyFailures(v.receipt);
@@ -677,13 +730,18 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
       `${scope} · verify ${record.verify.exitCode === 0 ? "passed" : `failed (${record.verify.status}, exit ${record.verify.exitCode})`} (${Date.now() - verifyStart}ms)`,
     );
 
-    if (v.exitCode === 3) {
+    // Manual criteria wait for a person, but only after the review below has approved the change.
+    const awaitingConfirmation = v.receipt.status === "needs_confirmation";
+    if (v.exitCode === 3 && !awaitingConfirmation) {
       status = "needs_human_approval";
       exitCode = 3;
-      reason = `verify reported a high-risk change: ${v.receipt.riskReasons.join("; ")}`;
+      reason =
+        v.receipt.status === "contract_unapproved"
+          ? `the acceptance contract needs human approval: ${v.receipt.contract!.approvalReasons.join("; ")}`
+          : `verify reported a high-risk change: ${v.receipt.riskReasons.join("; ")}`;
       break;
     }
-    if (v.exitCode !== 0 || emptyDiff) {
+    if ((v.exitCode !== 0 && !awaitingConfirmation) || emptyDiff) {
       failures = vFailures;
       continue;
     }
@@ -775,12 +833,25 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
       progressLine(opts, `${scope} · review rejected: working tree modified during review`);
     }
     if (verdict.approved && verdict.criticalIssues.length === 0) {
+      if (awaitingConfirmation) {
+        const pending = v.receipt.contract!.criteria.filter((c) => c.status === "needs_confirmation");
+        status = "needs_human_approval";
+        exitCode = 3;
+        reason = `verified and approved by review; a person still has to check: ${pending.map((c) => `${c.id} (${c.manual})`).join("; ")}. Then run "sev verify ${pending.map((c) => `--confirm ${c.id}`).join(" ")}" in ${workdir}`;
+        break;
+      }
       status = "passed";
       exitCode = 0;
       reason = `verified and approved by adversarial review on cycle ${cycle}`;
       break;
     }
     failures = verdict.criticalIssues.length > 0 ? verdict.criticalIssues.map((i) => `review: ${i}`) : ["review: rejected without listed issues"];
+  }
+
+  // Agents share this repository: put back the contract that was enforced, in case one replaced it.
+  if (typeof contract !== "string") {
+    writeLocked(workdir, contract);
+    writeDraft(workdir, contract.contract);
   }
 
   if (status === "circuit_breaker_tripped") {

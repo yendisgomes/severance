@@ -10,6 +10,14 @@ export interface VisualEvidenceConfig {
 }
 
 export type RiskLevelName = "low" | "medium" | "high";
+export type ApprovalMinRisk = RiskLevelName | "never";
+
+export interface AcceptanceConfig {
+  /** Fail verification when no acceptance contract is locked. */
+  required: boolean;
+  /** Lowest risk at which a person must approve the contract. */
+  approvalMinRisk: ApprovalMinRisk;
+}
 
 /** Per-phase routing. Every field is optional and falls back to the global runner settings. */
 export interface PhaseRouting {
@@ -113,6 +121,7 @@ export interface WorkflowConfig {
   requireRedProof: boolean;
   visualEvidence: VisualEvidenceConfig;
   runner: RunnerConfig;
+  acceptance: AcceptanceConfig;
   execution: ExecutionConfig;
   phases: { architect?: PhaseRouting };
   /** Optional E2E / visual verification stage. */
@@ -140,6 +149,7 @@ export const DEFAULT_CONFIG: WorkflowConfig = {
   maxFixCycles: 3,
   requireRedProof: false,
   visualEvidence: { enabled: false },
+  acceptance: { required: false, approvalMinRisk: "medium" },
   runner: { adapter: "claude", useWorktree: false, timeoutMs: 30 * 60 * 1000, reviewPanelMinRisk: "low" },
   execution: { planMode: "auto" },
   phases: {},
@@ -277,6 +287,7 @@ function cloneDefaults(): WorkflowConfig {
     protectedPaths: [...DEFAULT_CONFIG.protectedPaths],
     highRiskPatterns: [...DEFAULT_CONFIG.highRiskPatterns],
     visualEvidence: { ...DEFAULT_CONFIG.visualEvidence },
+    acceptance: { ...DEFAULT_CONFIG.acceptance },
     runner: { ...DEFAULT_CONFIG.runner },
     execution: { ...DEFAULT_CONFIG.execution },
     phases: {},
@@ -334,6 +345,7 @@ export function parseConfigJson(text: string): WorkflowConfig {
   const cfg: WorkflowConfig = {
     ...DEFAULT_CONFIG,
     visualEvidence: { ...DEFAULT_CONFIG.visualEvidence },
+    acceptance: { ...DEFAULT_CONFIG.acceptance },
     runner: { ...DEFAULT_CONFIG.runner },
     execution: { ...DEFAULT_CONFIG.execution },
     phases: {},
@@ -368,6 +380,14 @@ export function parseConfigJson(text: string): WorkflowConfig {
       cfg.visualEvidence.previewUrl = ve.previewUrl;
     }
     if (ve.screenshots !== undefined) cfg.visualEvidence.screenshots = stringArray(ve.screenshots, "visualEvidence.screenshots");
+  }
+  if (obj.acceptance !== undefined) {
+    if (!isObject(obj.acceptance)) throw new ConfigError(`${CONFIG_FILE}: "acceptance" must be an object`);
+    const min = obj.acceptance.approvalMinRisk ?? DEFAULT_CONFIG.acceptance.approvalMinRisk;
+    if (typeof min !== "string" || ![...RISK_NAMES, "never"].includes(min)) {
+      throw new ConfigError(`${CONFIG_FILE}: "acceptance.approvalMinRisk" must be one of ${RISK_NAMES.join(", ")}, never`);
+    }
+    cfg.acceptance = { required: optionalBoolean(obj.acceptance, "required", "acceptance.required") ?? false, approvalMinRisk: min as ApprovalMinRisk };
   }
   if (obj.runner !== undefined) {
     if (!isObject(obj.runner)) throw new ConfigError(`${CONFIG_FILE}: "runner" must be an object`);

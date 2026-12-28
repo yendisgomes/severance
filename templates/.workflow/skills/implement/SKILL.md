@@ -4,7 +4,7 @@ Use for standard-tier work. Goal: deliver a vertical slice that is proven by a f
 
 ## Steps
 
-1. **Restate the goal.** Write the objective and 2–5 acceptance criteria that a command or test can check. Note assumptions instead of asking, unless the ambiguity is irreversible.
+1. **Restate the goal.** Write the objective and 2–5 acceptance criteria in `.workflow/acceptance.json`, each with a `command` that fails today and passes only when the criterion holds, then run `sev contract --lock` before editing (format: `sev schema`). On exit 3, stop and ask the user to approve the contract. Note assumptions instead of asking, unless the ambiguity is irreversible.
 2. **Isolate.** Create a branch (`git switch -c agent/<slug>`) or a worktree. Then run `sev start` before any edit: it records the base so `sev verify` also covers your commits. Use `sev start --reset` only when a new task begins, never mid-task.
 3. **Slice vertically.** Split the work into small slices that each cross the stack end to end and leave the repo working. Finish one slice before starting the next.
 4. **Fail first.** For the slice, add a test or a reproduction script that fails for the intended reason. Run it and keep the failing output. If it passes already, the check does not prove the slice; fix the check.

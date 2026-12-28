@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { appendExtraArgs, invokeAdapter, jsonCandidates, resolveAdapterCommand } from "./adapters.js";
 import { loadConfig, type PlanMode, type WorkflowConfig } from "./config.js";
+import { ContractError, criteriaLines, parseContract, type Contract } from "./contract.js";
 import { findRepoRoot, git } from "./git.js";
 
 export class PlanError extends Error {}
@@ -24,6 +25,8 @@ export interface Plan {
   summary: string;
   architectureNotes: string[];
   slices: PlanSlice[];
+  /** Acceptance contract proposed by the architect. */
+  acceptance?: Contract;
   createdAt: string;
   architect?: { adapter: string; model: string | null; command: string };
 }
@@ -131,7 +134,17 @@ export function normalizePlan(value: unknown, task: string): Omit<Plan, "created
     summary: typeof v.summary === "string" ? v.summary : "",
     architectureNotes: strArray(v.architectureNotes),
     slices,
+    ...(v.acceptance !== undefined ? { acceptance: planContract(v.acceptance, task) } : {}),
   };
+}
+
+function planContract(value: unknown, task: string): Contract {
+  try {
+    return { ...parseContract(value), task };
+  } catch (err) {
+    if (err instanceof ContractError) throw new PlanError(err.message);
+    throw err;
+  }
 }
 
 export function parsePlanOutput(stdout: string, task: string): Omit<Plan, "createdAt" | "architect" | "schemaVersion"> {
@@ -228,8 +241,15 @@ export function architectPrompt(root: string, task: string): string {
     '  "architectureNotes": string[],',
     '  "slices": [',
     '    { "id": string, "title": string, "goal": string, "expectedFiles": string[], "acceptanceCriteria": string[], "verifyCommands"?: string[] }',
-    "  ]",
+    "  ],",
+    '  "acceptance": { "risk": "low" | "medium" | "high", "criteria": [ { "id": string, "statement": string, "command"?: string, "manual"?: string, "regression"?: boolean } ] }',
     "}",
+    "The acceptance contract says when the whole task is done, and is frozen before implementation:",
+    "- Write 2-7 criteria about behavior the requester can observe. Do not restate the slices.",
+    "- Give each one a command, run from the repository root, that exits 0 only when the criterion holds. Prefer one focused test per criterion; the test file may not exist yet.",
+    "- The command must fail today. If it checks existing behavior that must keep working, set regression to true.",
+    '- Use "manual" (what a person must check) instead of "command" only when no command can prove it.',
+    "- Risk is medium or high when the change touches authentication, data, money, public contracts, dependencies, or many files.",
     "Order slices so each depends only on earlier ones. Use 1 slice for a small task.",
     "",
   ].join("\n");
@@ -295,6 +315,9 @@ export function formatPlan(plan: Plan): string {
     lines.push("## Architecture notes", ...plan.architectureNotes.map((n) => `- ${n}`), "");
   }
   lines.push(`## Slices (${plan.slices.length})`, "");
+  if (plan.acceptance) {
+    lines.splice(lines.length - 2, 0, `## Acceptance contract (estimated risk: ${plan.acceptance.risk})`, "", ...criteriaLines(plan.acceptance), "");
+  }
   for (const s of plan.slices) {
     lines.push(`### ${s.id}: ${s.title}`, "", s.goal);
     if (s.expectedFiles.length > 0) lines.push("", `Expected files: ${s.expectedFiles.join(", ")}`);

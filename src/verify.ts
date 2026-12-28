@@ -14,6 +14,7 @@ import {
   readUntrackedText,
   type FileChange,
 } from "./git.js";
+import { CONTRACT_PATH, draftDiffers, evaluateContract, readLocked, type ContractResult, type LockedContract } from "./contract.js";
 import { RED_PROOF_PATH, readRedProof } from "./red.js";
 import { selectAffected, type AffectedPackages } from "./monorepo.js";
 import { runE2e, type E2eResult } from "./e2e.js";
@@ -27,7 +28,7 @@ export const EXIT = {
 } as const;
 
 export type RiskLevel = "low" | "medium" | "high";
-export type ReceiptStatus = "passed" | "command_failed" | "guard_violation" | "high_risk_unapproved";
+export type ReceiptStatus = "passed" | "command_failed" | "guard_violation" | "high_risk_unapproved" | "contract_unapproved" | "needs_confirmation";
 
 export interface GuardResult {
   ok: boolean;
@@ -89,6 +90,8 @@ export interface Receipt {
     redProof: GuardResult;
     /** Present when customGuards are configured. ok is false only when a blocking custom guard failed. */
     customGuards?: CustomGuardsResult;
+    /** Present when a contract is locked, drafted, or required. */
+    acceptanceContract?: GuardResult;
   };
   redToGreen: RedToGreen;
   visualEvidence: VisualEvidence;
@@ -99,6 +102,8 @@ export interface Receipt {
   configSource: ConfigSource;
   /** verifyCommands that were run (useful when configSource is "inferred"). */
   verifyCommands: string[];
+  /** Present when an acceptance contract is locked: one result per criterion. */
+  contract?: ContractResult;
   /** Present when verifyScope is "affected". */
   affectedPackages?: AffectedPackages;
   /** Present when an e2e block is configured. */
@@ -126,6 +131,13 @@ export interface VerifyOptions {
   ackHighRisk: boolean;
   previewUrl?: string;
   screenshots?: string[];
+  /** Manual criteria a person has checked. */
+  confirm?: string[];
+  /**
+   * Set by `run`, which keeps the contract out of the agent's reach. "deferred": evaluated in a
+   * later slice; "none": no contract applies to this task. Default: the one locked in the worktree.
+   */
+  contract?: LockedContract | "deferred" | "none";
 }
 
 export class VerifyInputError extends Error {}
@@ -408,29 +420,37 @@ export function verify(opts: VerifyOptions): { receipt: Receipt; exitCode: numbe
   const root = findRepoRoot(opts.cwd);
   const recordedBase = opts.base === undefined ? readRecordedBase(root) : null;
   const changes = collectChanges(root, opts.base ?? recordedBase ?? undefined);
+  const locked = opts.contract === undefined ? readLocked(root) : typeof opts.contract === "string" ? null : opts.contract;
+  const confirmed = opts.confirm ?? [];
+  const unknown = confirmed.find((id) => !locked?.contract.criteria.some((c) => c.id === id && c.manual));
+  if (unknown !== undefined) throw new VerifyInputError(`--confirm ${unknown}: no manual criterion with that id in the locked contract`);
   const { config: cfg, source: configSource } = loadConfigAtBase(root, changes.head ? changes.base : null);
   const visualEvidence = collectVisualEvidence(root, opts, cfg);
 
   const red = evaluateRedProof(root, cfg);
   const protectedPaths = checkProtectedPaths(changes.files, cfg);
+  const humanReasons: string[] = [];
   if (changes.head !== null) {
     const configTouched = changes.files.find((f) => f.path === CONFIG_FILE || f.oldPath === CONFIG_FILE);
-    if (configTouched && !protectedPaths.violations.some((v) => v.file === CONFIG_FILE)) {
+    if (configTouched && opts.ackHighRisk) {
+      // Verification still uses the base config; a person accepts the new one for later changes.
+      humanReasons.push(`${CONFIG_FILE} was ${configTouched.status}; it takes effect once merged`);
+    } else if (configTouched && !protectedPaths.violations.some((v) => v.file === CONFIG_FILE)) {
       protectedPaths.violations.push({
         file: CONFIG_FILE,
         rule: "configImmutability",
-        detail: `${CONFIG_FILE} was ${configTouched.status} relative to ${changes.base}; verification config cannot be altered by the change under test`,
+        detail: `${CONFIG_FILE} was ${configTouched.status} relative to ${changes.base}; verification config cannot be altered by the change under test (a person can accept it with --ack-high-risk)`,
       });
       protectedPaths.ok = false;
     }
   }
-  const guards = {
+  const guards: Receipt["guards"] = {
     protectedPaths,
     testDeletion: checkTestDeletion(changes.files, cfg),
     testWeakening: checkTestWeakening(root, changes.files, changes.trackedDiff, cfg),
     redProof: red.guard,
   };
-  const risk = classifyRisk(changes.files, cfg, scriptChangeReasons(root, changes.base, changes.files));
+  const risk = classifyRisk(changes.files, cfg, [...humanReasons, ...scriptChangeReasons(root, changes.base, changes.files)]);
   let commands: CommandResult[];
   let affectedPackages: AffectedPackages | undefined;
   if (cfg.verifyScope === "affected") {
@@ -470,9 +490,21 @@ export function verify(opts: VerifyOptions): { receipt: Receipt; exitCode: numbe
 
   const e2e = runE2e(root, cfg.e2e, changes.files);
 
+  let contract: ContractResult | undefined;
+  if (locked) contract = evaluateContract(root, locked, commands, confirmed, cfg.acceptance.approvalMinRisk, risk.level);
+  if (opts.contract !== "deferred") {
+    const problem = (detail: string) => {
+      guards.acceptanceContract = { ok: false, violations: [{ file: CONTRACT_PATH, rule: "acceptanceContract", detail }] };
+    };
+    if (locked) guards.acceptanceContract = { ok: true, violations: [] };
+    if (!locked && opts.contract === undefined && existsSync(path.join(root, CONTRACT_PATH))) problem("the contract is not locked; run `sev contract --lock` before implementing");
+    else if (!locked && cfg.acceptance.required) problem("acceptance.required is true and no contract is locked; write one and run `sev contract --lock`");
+    else if (locked && opts.contract === undefined && draftDiffers(root, locked)) problem("the contract was edited after it was locked; restore it, or have a person approve the new one with `sev contract --approve`");
+  }
+
   const allGuards = customGuards ? { ...guards, customGuards } : guards;
   const guardFailed = Object.values(allGuards).some((g) => !g.ok);
-  const commandFailed = commands.some((c) => c.exitCode !== 0) || (e2e !== null && e2e.ran && !e2e.ok);
+  const commandFailed = commands.some((c) => c.exitCode !== 0) || (e2e !== null && e2e.ran && !e2e.ok) || Boolean(contract?.criteria.some((c) => c.status === "failed"));
   let status: ReceiptStatus;
   let exitCode: number;
   if (guardFailed) {
@@ -483,6 +515,12 @@ export function verify(opts: VerifyOptions): { receipt: Receipt; exitCode: numbe
     exitCode = EXIT.COMMAND_FAILED;
   } else if (risk.level === "high" && !opts.ackHighRisk) {
     status = "high_risk_unapproved";
+    exitCode = EXIT.HIGH_RISK;
+  } else if (contract && contract.approvalReasons.length > 0) {
+    status = "contract_unapproved";
+    exitCode = EXIT.HIGH_RISK;
+  } else if (contract?.criteria.some((c) => c.status === "needs_confirmation")) {
+    status = "needs_confirmation";
     exitCode = EXIT.HIGH_RISK;
   } else {
     status = "passed";
@@ -510,6 +548,7 @@ export function verify(opts: VerifyOptions): { receipt: Receipt; exitCode: numbe
     configSource,
     verifyCommands: [...cfg.verifyCommands],
   };
+  if (contract) receipt.contract = contract;
   if (affectedPackages) receipt.affectedPackages = affectedPackages;
   if (e2e) {
     receipt.e2e = e2e;
@@ -552,6 +591,7 @@ export function formatReceipt(receipt: Receipt): string {
     lines.push(`guard ${name}: ${guard.ok ? "ok" : "VIOLATION"}`);
     for (const v of guard.violations) lines.push(`  - ${v.file}: ${v.detail}`);
   }
+  if (receipt.contract) lines.push(...contractLines(receipt.contract));
   const rtg = receipt.redToGreen;
   lines.push(
     `red -> green: ${rtg.recorded ? `recorded (${rtg.command}), passes now: ${rtg.passedNow ? "yes" : "no"}` : "not recorded"}${rtg.required ? " (required)" : ""}`,
@@ -593,6 +633,20 @@ export function formatReceipt(receipt: Receipt): string {
   }
   lines.push("receipt: .workflow/last-receipt.json");
   return lines.join("\n");
+}
+
+const CRITERION_LABEL = { proven: "PROVEN", failed: "FAILED", confirmed: "CONFIRMED by a person", needs_confirmation: "NEEDS CONFIRMATION" } as const;
+
+function contractLines(c: ContractResult): string[] {
+  const lines = [`acceptance contract: ${c.criteria.filter((x) => x.status === "proven" || x.status === "confirmed").length}/${c.criteria.length} criteria met${c.approved ? ", approved" : ""}`];
+  for (const x of c.criteria) {
+    lines.push(`  - ${x.id}: ${CRITERION_LABEL[x.status]} — ${x.statement} (${x.command ? `\`${x.command}\`` : x.manual})`);
+    if (x.output) lines.push(indent(x.output));
+  }
+  if (c.approvalReasons.length > 0) lines.push("  the contract needs human approval (sev contract --approve):", ...c.approvalReasons.map((r) => `    - ${r}`));
+  const pending = c.criteria.filter((x) => x.status === "needs_confirmation");
+  if (pending.length > 0) lines.push(`  after checking, a person confirms with: sev verify ${pending.map((x) => `--confirm ${x.id}`).join(" ")}`);
+  return lines;
 }
 
 function indent(text: string): string {

@@ -15,6 +15,7 @@ export const NOISE_FILES = [
   ".workflow/run-report.json",
   ".workflow/run-report.md",
   ".workflow/plan.json",
+  ".workflow/acceptance.json",
   ".workflow/state.json",
   ".workflow/progress.md",
   ".workflow/telemetry.jsonl",

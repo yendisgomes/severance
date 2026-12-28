@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
+import { readSync } from "node:fs";
 import path from "node:path";
 import { init, parseTargets, InitError } from "./init.js";
 import { schema, CLI_NAME } from "./schema.js";
 import { verify, formatReceipt, EXIT, VerifyInputError } from "./verify.js";
-import { ConfigError } from "./config.js";
-import { GitError } from "./git.js";
+import { ConfigError, loadConfig } from "./config.js";
+import { findRepoRoot, GitError } from "./git.js";
 import { recordRed } from "./red.js";
 import { start, formatStart } from "./start.js";
 import { run, formatRunReport, RunError } from "./run.js";
 import { AdapterError } from "./adapters.js";
 import { prSummary, PrSummaryError } from "./pr-summary.js";
 import { createPlan, formatPlan, PlanError } from "./plan.js";
+import { approvalReasons, ContractError, criteriaLines, formatContract, lockContract, readDraft, readLocked, writeDraft } from "./contract.js";
 import { ciCheck } from "./ci-check.js";
 import { install, formatInstall, InstallError } from "./install.js";
 import { doctor, formatDoctor } from "./doctor.js";
@@ -28,7 +30,8 @@ Usage:
   ${CLI_NAME} install --global (--status | --uninstall) [--targets claude,cursor,codex] [--home <dir>] [--json]
   ${CLI_NAME} start [--reset] [--json] [--cwd <dir>]
   ${CLI_NAME} record-red --cmd "<test-or-repro-command>" [--json] [--cwd <dir>]
-  ${CLI_NAME} verify [--base <ref>] [--json] [--ack-high-risk] [--preview-url <url>] [--screenshot <path>]... [--cwd <dir>]
+  ${CLI_NAME} verify [--base <ref>] [--json] [--ack-high-risk] [--preview-url <url>] [--screenshot <path>]... [--confirm <id>]... [--cwd <dir>]
+  ${CLI_NAME} contract [--lock | --approve [--yes]] [--json] [--cwd <dir>]
   ${CLI_NAME} run ["<goal>" | --task "<goal>"] [--adapter claude|codex|cursor|opencode|custom] [--adapter-cmd "<cmd>"]
                  [--implement-adapter <name>] [--implement-model <model>] [--implement-cmd <cmd>]
                  [--review-adapter <name>] [--review-model <model>] [--review-cmd <cmd>]
@@ -257,6 +260,7 @@ export async function main(argv: string[]): Promise<number> {
             "ack-high-risk": { type: "boolean", default: false },
             "preview-url": { type: "string" },
             screenshot: { type: "string", multiple: true },
+            confirm: { type: "string", multiple: true },
             cwd: { type: "string" },
           },
           strict: true,
@@ -267,9 +271,46 @@ export async function main(argv: string[]): Promise<number> {
           ackHighRisk: Boolean(values["ack-high-risk"]),
           previewUrl: values["preview-url"],
           screenshots: values.screenshot,
+          confirm: values.confirm,
         });
         process.stdout.write(values.json ? JSON.stringify(receipt, null, 2) + "\n" : formatReceipt(receipt) + "\n");
         return exitCode;
+      }
+
+      case "contract": {
+        const { values } = parseArgs({
+          args: rest,
+          options: {
+            lock: { type: "boolean", default: false },
+            approve: { type: "boolean", default: false },
+            yes: { type: "boolean", default: false },
+            json: { type: "boolean", default: false },
+            cwd: { type: "string" },
+          },
+          strict: true,
+        });
+        if (values.lock && values.approve) return fail("contract: --lock and --approve cannot be combined");
+        const root = findRepoRoot(cwdOf(values.cwd));
+        let locked = readLocked(root);
+        if (values.lock || values.approve) {
+          const draft = readDraft(root) ?? locked?.contract;
+          if (!draft) return fail("contract: write .workflow/acceptance.json first (see `sev schema`)");
+          const contract = { ...draft, task: draft.task || locked?.contract.task || "" };
+          if (values.approve && !values.yes) {
+            if (!process.stdin.isTTY) return fail("contract: approval is a human decision. Run it in a terminal, or pass --yes only after the person explicitly approved this contract");
+            process.stdout.write([`Task: ${contract.task}`, `Estimated risk: ${contract.risk}`, ...criteriaLines(contract), "Approve this contract? [y/N] "].join("\n"));
+            const answer = Buffer.alloc(16);
+            const size = readSync(0, answer);
+            if (!/^y(es)?$/i.test(answer.toString("utf8", 0, size).trim())) return fail("contract: not approved");
+          }
+          const unchanged = locked !== null && JSON.stringify(locked.contract) === JSON.stringify(contract);
+          locked = lockContract(root, contract, { approve: Boolean(values.approve), source: unchanged ? locked!.source : "manual" });
+          writeDraft(root, contract);
+        }
+        if (!locked) return fail("contract: nothing is locked; write .workflow/acceptance.json and run `sev contract --lock`");
+        const reasons = approvalReasons(locked, loadConfig(root).acceptance.approvalMinRisk);
+        process.stdout.write((values.json ? JSON.stringify({ ...locked, approvalReasons: reasons }, null, 2) : formatContract(locked, reasons)) + "\n");
+        return reasons.length > 0 ? EXIT.HIGH_RISK : EXIT.PASSED;
       }
 
       case "plan": {
@@ -298,10 +339,17 @@ export async function main(argv: string[]): Promise<number> {
           architectModel: values["architect-model"],
           architectCmd: values["architect-cmd"],
         });
+        let locked = null;
+        if (result.plan.acceptance) {
+          const root = findRepoRoot(cwdOf(values.cwd));
+          locked = lockContract(root, result.plan.acceptance, { source: "plan" });
+          writeDraft(root, result.plan.acceptance);
+        }
         if (values.json) process.stdout.write(JSON.stringify(result.plan, null, 2) + "\n");
         else {
           process.stdout.write(formatPlan(result.plan));
           process.stdout.write("\nplan: " + (path.relative(process.cwd(), result.planPath) || result.planPath) + " (architect: " + result.route.adapter + (result.route.model ? " model=" + result.route.model : "") + ")\n");
+          if (locked) process.stdout.write(formatContract(locked, approvalReasons(locked, loadConfig(findRepoRoot(cwdOf(values.cwd))).acceptance.approvalMinRisk)) + "\n");
         }
         return 0;
       }
@@ -547,6 +595,7 @@ export async function main(argv: string[]): Promise<number> {
   } catch (err) {
     if (
       err instanceof ConfigError ||
+      err instanceof ContractError ||
       err instanceof GitError ||
       err instanceof InitError ||
       err instanceof VerifyInputError ||

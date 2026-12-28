@@ -4,9 +4,10 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, statSync, wr
 import path from "node:path";
 import { loadConfig, type WorkflowConfig } from "./config.js";
 import { collectChanges, findRepoRoot, git, headCommit, NOISE_DIRS, NOISE_FILES, pinBase, withGitLock } from "./git.js";
+import { lockContract, writeDraft, writeLocked } from "./contract.js";
 import { ensureGitignore } from "./init.js";
 import { createPlan, loadPlanFile, resolveArchitectRoute, PLAN_PATH, type Plan, type PlanSlice } from "./plan.js";
-import { executeLoop, resolveRouting, RunError, slugify, type LoopContext, type RunOptions, type RunReport, type SliceReport } from "./run.js";
+import { approvalRequest, contractForTask, contractSection, executeLoop, resolveRouting, RunError, slugify, type LoopContext, type RunOptions, type RunReport, type SliceReport } from "./run.js";
 import type { Receipt } from "./verify.js";
 import { progressLine } from "./run.js";
 
@@ -340,6 +341,17 @@ export function runPlanned(
   let progress = existsSync(progressFile) && resume ? readFileSync(progressFile, "utf8") : progressHeader(task, plan);
   writeBoth(roots, PROGRESS_PATH, progress);
 
+  // The contract lives in the run's own worktree, so parallel runs do not overwrite each other's.
+  let contract = contractForTask(resume ? workdir : repoRoot, task);
+  const proposed = resume ? undefined : plan.acceptance;
+  if (proposed && contract?.source !== "manual" && JSON.stringify(contract?.contract) !== JSON.stringify(proposed)) {
+    contract = lockContract(workdir, proposed, { source: "run" });
+  } else if (contract && !resume && workdir !== repoRoot) {
+    writeLocked(workdir, contract);
+  }
+  if (contract && !resume) writeDraft(workdir, contract.contract);
+  const blocked = contract ? approvalRequest(contract, cfg, repoRoot, workdir) : null;
+
   const sliceReports: SliceReport[] = [];
   const cycles: RunReport["cycles"] = [];
   let lastReceipt: Receipt | null = null;
@@ -348,7 +360,15 @@ export function runPlanned(
   let finalReason = "";
   const completed = new Set(state.completedSlices);
 
-  for (let i = 0; i < plan.slices.length; i++) {
+  if (blocked) {
+    finalStatus = "needs_human_approval";
+    finalExit = 3;
+    finalReason = `${blocked}, then continue with "sev run --resume".`;
+    state.status = finalStatus;
+    saveState();
+  }
+
+  for (let i = 0; i < plan.slices.length && !blocked; i++) {
     const slice = plan.slices[i]!;
     if (completed.has(slice.id)) {
       const prev = state.sliceResults.find((r) => r.id === slice.id);
@@ -372,6 +392,8 @@ export function runPlanned(
     const lastCheckpoint = state.sliceResults.filter((r) => completed.has(r.id) && r.checkpointCommit).at(-1)?.checkpointCommit;
     const sliceBase = worktreeRel !== null ? (lastCheckpoint ?? base) : base;
     const sections = sliceSection(plan, slice, i, progress);
+    const last = i === plan.slices.length - 1;
+    if (contract && !last) sections.implement.push("", ...contractSection(contract, false));
     const sliceTask = `${task}\n\nSlice ${slice.id}: ${slice.goal}`;
     const report = executeLoop(
       { ...opts, task: sliceTask, dryRun: false, base: sliceBase },
@@ -388,6 +410,7 @@ export function runPlanned(
         promptPrefix: ` slice-${slice.id} `.trim(),
         sliceIndex: i + 1,
         sliceCount: plan.slices.length,
+        contract: !last ? "deferred" : (contract ?? "none"),
       } satisfies LoopContext,
     );
     cycles.push(...report.cycles);
