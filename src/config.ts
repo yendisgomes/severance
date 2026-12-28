@@ -143,7 +143,7 @@ export const CONFIG_FILE = "workflow.config.json";
 export const DEFAULT_CONFIG: WorkflowConfig = {
   verifyCommands: ["npm test"],
   protectedPaths: [".env", ".env.*", "**/.env", "**/.env.*", "secrets/**", "**/secrets/**"],
-  highRiskPatterns: ["migrations/**", "**/migrations/**", "auth/**", "**/auth/**", "**/*auth*", "**/schema.prisma", "**/*.sql", ".github/workflows/**"],
+  highRiskPatterns: ["migrations/**", "**/migrations/**", "auth/**", "**/auth/**", "**/*auth*", "payment/**", "**/payment/**", "payments/**", "**/payments/**", "billing/**", "**/billing/**", "**/*payment*", "**/*Payment*", "**/*billing*", "**/*Billing*", "**/schema.prisma", "**/*.sql", ".github/workflows/**"],
   forbidTestDeletion: true,
   forbidTestWeakening: true,
   maxFixCycles: 3,

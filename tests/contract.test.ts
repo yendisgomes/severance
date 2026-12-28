@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -175,6 +175,115 @@ test("contract: manual criteria need an explicit confirmation", () => {
     assert.equal(json(dir, ["verify"], 3).status, "needs_confirmation");
     assert.equal(cli(dir, ["verify", "--confirm", "a"]).code, 4, "a command criterion cannot be confirmed by hand");
     assert.equal(json(dir, ["verify", "--confirm", "look"], 0).contract.criteria[1].status, "confirmed");
+  });
+});
+
+// ---------------------------------------------------------------- evidence against the old code
+
+const QTY = { id: "qty", statement: "two mugs cost 10", command: "node tests/qty.test.cjs" };
+const REAL_TEST = 'require("node:assert").equal(require("../cart.cjs").total(5, 2), 10);\n';
+const LAZY_TEST = 'require("node:assert").ok(true);\n';
+const FIXED = "exports.total = (price, qty) => price * qty;\n";
+
+/** A shop whose total ignores the quantity, committed, with a task started. */
+function withShop(config: Record<string, unknown>, fn: (dir: string) => void): void {
+  withRepo(config, (dir) => {
+    write(dir, "cart.cjs", "exports.total = (price, qty) => price;\n");
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", "shop"]);
+    fn(dir);
+    assert.equal(git(dir, ["worktree", "list"]).split("\n").length, 1, "no checkout of the old code is left behind");
+  });
+}
+
+test("contract: a new test that also passes on the old code does not prove its criterion", () => {
+  withShop({}, (dir) => {
+    draft(dir, "low", [QTY]);
+    assert.equal(json(dir, ["contract", "--lock"], 0).baseline.qty, "failed", "red only because the test file is missing");
+    write(dir, "tests/qty.test.cjs", LAZY_TEST);
+    const lazy = json(dir, ["verify"], 1).contract.criteria[0];
+    assert.equal(lazy.status, "failed");
+    assert.equal(lazy.baseline, "passed");
+    assert.match(lazy.output, /also passes on the code before the change/);
+
+    write(dir, "tests/qty.test.cjs", REAL_TEST);
+    json(dir, ["verify"], 1);
+    write(dir, "cart.cjs", FIXED);
+    const real = json(dir, ["verify"], 0).contract.criteria[0];
+    assert.equal(real.status, "proven");
+    assert.match(real.baselineOutput, /5 == 10/, "the reviewer can see why it failed before");
+  });
+});
+
+test("contract: evidence is compared with the code at lock time, even after the change is committed", () => {
+  withShop({}, (dir) => {
+    draft(dir, "low", [QTY]);
+    json(dir, ["contract", "--lock"], 0);
+    write(dir, "tests/qty.test.cjs", REAL_TEST);
+    write(dir, "cart.cjs", FIXED);
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", "fix"]);
+    json(dir, ["contract", "--approve", "--yes"], 0);
+    json(dir, ["verify"], 0);
+  });
+});
+
+test("contract: the old code is checked with its dependencies, but workspace packages resolve to the old version", () => {
+  withRepo({}, (dir) => {
+    write(dir, ".gitignore", "node_modules/\n");
+    write(dir, "packages/cart/index.js", "exports.total = (price, qty) => price;\n");
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", "workspace"]);
+    write(dir, "node_modules/dep/index.js", "exports.ten = 10;\n");
+    mkdirSync(path.join(dir, "node_modules/@shop"));
+    symlinkSync("../../packages/cart", path.join(dir, "node_modules/@shop/cart"));
+    draft(dir, "low", [QTY]);
+    json(dir, ["contract", "--lock"], 0);
+    write(dir, "tests/qty.test.cjs", 'require("node:assert").equal(require("@shop/cart").total(5, 2), require("dep").ten);\n');
+    write(dir, "packages/cart/index.js", FIXED);
+    assert.match(json(dir, ["verify"], 0).contract.criteria[0].baselineOutput, /5 == 10/);
+    write(dir, "tests/qty.test.cjs", 'require("node:assert").equal(require("dep").ten, 10);\n');
+    json(dir, ["verify"], 1);
+    assert.ok(existsSync(path.join(dir, "node_modules/dep/index.js")), "removing the checkout keeps the real dependencies");
+  });
+});
+
+test("red proof: a test that also passes on the old code is not a red proof", () => {
+  withShop({ requireRedProof: true }, (dir) => {
+    assert.equal(cli(dir, ["record-red", "--cmd", QTY.command]).code, 0);
+    write(dir, "tests/qty.test.cjs", LAZY_TEST);
+    const lazy = json(dir, ["verify"], 2);
+    assert.match(lazy.guards.redProof.violations[0].detail, /also passes on the code before the change/);
+    assert.equal(lazy.redToGreen.failsOnOldCode, false);
+    write(dir, "tests/qty.test.cjs", REAL_TEST);
+    write(dir, "cart.cjs", FIXED);
+    assert.equal(json(dir, ["verify"], 0).redToGreen.failsOnOldCode, true);
+  });
+});
+
+test("risk: payment and billing code is high risk by default", () => {
+  for (const file of ["payments/charge.js", "src/billing/invoice.ts", "src/PaymentService.ts"]) {
+    withRepo({}, (dir) => {
+      write(dir, file, "x\n");
+      assert.equal(json(dir, ["verify"], 3).riskLevel, "high", file);
+    });
+  }
+  withRepo({}, (dir) => {
+    write(dir, "src/display.py", "x\n");
+    assert.equal(json(dir, ["verify"], 0).riskLevel, "low");
+  });
+});
+
+test("risk: more than 400 changed lines outside tests is medium", () => {
+  withRepo({}, (dir) => {
+    write(dir, "tests/big.test.js", "x\n".repeat(500));
+    write(dir, "old.txt", "x\n".repeat(200));
+    write(dir, "new.txt", "x\n".repeat(199));
+    assert.equal(json(dir, ["verify"], 0).riskLevel, "low", "200 + 1 removed + 199 = 400");
+    write(dir, "new.txt", "x\n".repeat(200));
+    const receipt = json(dir, ["verify"], 0);
+    assert.equal(receipt.riskLevel, "medium");
+    assert.match(receipt.riskReasons[0], /401 lines changed/);
   });
 });
 

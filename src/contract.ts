@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ApprovalMinRisk, RiskLevelName } from "./config.js";
-import { git } from "./git.js";
+import { git, headCommit } from "./git.js";
+import { runOnOldCode } from "./old-code.js";
 import { runCommand, type CommandResult } from "./verify.js";
 
 export class ContractError extends Error {}
@@ -40,6 +41,8 @@ export interface LockedContract {
   /** Evidence result before the change, by criterion id. */
   baseline: Record<string, "passed" | "failed" | "cannot-run">;
   changedAfterLock: boolean;
+  /** Commit the evidence must still fail on; null without commits. Kept when the same task is locked again. */
+  commit: string | null;
 }
 
 export type CriterionStatus = "proven" | "failed" | "confirmed" | "needs_confirmation";
@@ -52,6 +55,8 @@ export interface CriterionResult {
   manual?: string;
   exitCode?: number | null;
   baseline?: string;
+  /** Why the evidence fails on the code before the change, for the reviewer. */
+  baselineOutput?: string;
   output?: string;
 }
 
@@ -145,10 +150,11 @@ function baselineOf(root: string, command: string): "passed" | "failed" | "canno
 export function lockContract(root: string, contract: Contract, opts: { approve?: boolean; source: LockedContract["source"]; evidenceRoot?: string }): LockedContract {
   const previous = readLocked(root);
   const unchanged = previous !== null && same(previous.contract, contract);
+  const sameTask = previous?.contract.task === contract.task;
   const baseline: LockedContract["baseline"] = {};
   for (const c of contract.criteria) {
     if (!c.command) continue;
-    const known = previous?.contract.task === contract.task && previous.contract.criteria.some((p) => p.id === c.id && p.command === c.command) ? previous.baseline[c.id] : undefined;
+    const known = sameTask && previous.contract.criteria.some((p) => p.id === c.id && p.command === c.command) ? previous.baseline[c.id] : undefined;
     baseline[c.id] = known ?? baselineOf(opts.evidenceRoot ?? root, c.command);
   }
   const locked: LockedContract = {
@@ -159,6 +165,7 @@ export function lockContract(root: string, contract: Contract, opts: { approve?:
     baseline,
     // A plan or run starts its own contract; editing one that was locked by hand needs a person.
     changedAfterLock: previous !== null && opts.source === "manual" && (!unchanged || previous.changedAfterLock),
+    commit: sameTask ? previous.commit : headCommit(root),
   };
   writeLocked(root, locked);
   return locked;
@@ -182,17 +189,37 @@ export function approvalReasons(locked: LockedContract, minRisk: ApprovalMinRisk
 
 export function evaluateContract(root: string, locked: LockedContract, ran: CommandResult[], confirmed: string[], minRisk: ApprovalMinRisk, actualRisk: RiskLevelName): ContractResult {
   const { contract, baseline } = locked;
+  const results = new Map<string, CommandResult>();
+  for (const { command } of contract.criteria) {
+    if (command && !results.has(command)) results.set(command, ran.find((r) => r.command === command && r.package === undefined) ?? runCommand(root, command));
+  }
+  // The baseline ran before the tests were written, so it may be red only because they were missing.
+  const recheck = contract.criteria.filter((c) => c.command && !c.regression && baseline[c.id] === "failed" && results.get(c.command)!.exitCode === 0);
+  const old = runOnOldCode(root, locked.commit, [...new Set(recheck.map((c) => c.command!))]);
+  const text = (res: CommandResult) => [res.stdout.trim(), res.stderr.trim()].filter(Boolean).join("\n");
   const criteria = contract.criteria.map((c): CriterionResult => {
     const base = { id: c.id, statement: c.statement };
     if (!c.command) return { ...base, manual: c.manual, status: confirmed.includes(c.id) ? "confirmed" : "needs_confirmation" };
-    const res = ran.find((r) => r.command === c.command && r.package === undefined) ?? runCommand(root, c.command);
-    const output = [res.stdout.trim(), res.stderr.trim()].filter(Boolean).join("\n");
+    const res = results.get(c.command)!;
+    const output = text(res);
+    const before = recheck.includes(c) ? old?.get(c.command) : undefined;
+    if (before?.exitCode === 0) {
+      return {
+        ...base,
+        command: c.command,
+        status: "failed",
+        exitCode: 0,
+        baseline: "passed",
+        output: "This evidence also passes on the code before the change, so it does not prove the criterion. Make the test fail without the change. If it covers behavior that already worked, a person has to approve the criterion as a regression check.",
+      };
+    }
     return {
       ...base,
       command: c.command,
       status: res.exitCode === 0 ? "proven" : "failed",
       exitCode: res.exitCode,
       baseline: baseline[c.id],
+      ...(before ? { baselineOutput: text(before).slice(-1500) } : {}),
       ...(res.exitCode !== 0 && output ? { output: output.slice(-3000) } : {}),
     };
   });

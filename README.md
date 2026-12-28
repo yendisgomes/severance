@@ -105,8 +105,8 @@ Inspects the working tree: the diff against `--base`, the base recorded by `sev 
 
 1. Exit **2** if a `protectedPaths` glob changed.
 2. Exit **2** if a test file was deleted, a test diff adds `.skip`, `.only`, `xit(`, `xtest(`, or `xdescribe(`, or a modified test file drops assertions on net without adding a test case.
-3. Exit **2** if `requireRedProof` is true and there is no recorded red proof whose command passes now.
-4. Classifies risk: **high** if a changed path matches `highRiskPatterns`, or if an existing `package.json` script is changed, removed, or given a new `pre`/`post` hook (commands like `npm test` only name a script, so editing it changes what the gate proves); **medium** if a manifest/CI file changed or at least 10 files changed; otherwise **low**.
+3. Exit **2** if `requireRedProof` is true and there is no recorded red proof whose command passes now and, with the current tests, still fails on the commit where it was recorded.
+4. Classifies risk: **high** if a changed path matches `highRiskPatterns`, or if an existing `package.json` script is changed, removed, or given a new `pre`/`post` hook (commands like `npm test` only name a script, so editing it changes what the gate proves); **medium** if a manifest/CI file changed at least 10 files changed, or more than 400 lines changed outside test files; otherwise **low**.
 5. Runs `verifyCommands` in order.
 6. Records visual evidence (preview URL and screenshots with sha256 and size). A missing `--screenshot` exits **4**.
 7. Writes `.workflow/last-receipt.json`, including `redToGreen` and `visualEvidence`.
@@ -130,10 +130,11 @@ Passing tests show that the code works, not that the request was met. The accept
 1. **Lock it before implementing** with `sev contract --lock`. Each command runs once. Evidence that already passes proves nothing about the change, so it needs your approval unless it is marked `regression`.
 2. **Approve it** with `sev contract --approve` when the estimated risk is medium or higher, the evidence is weak, or the contract changed after the lock. `sev run` stops before implementing until you do, then continues with `sev run --resume`. Small tasks are not interrupted.
 3. **`verify` checks every criterion** and reports it as proven, failed, or waiting for confirmation in the receipt and in `pr-summary`. The estimate is checked again against the real change: a "low" task that turns out to be medium risk needs approval. Manual criteria need `sev verify --confirm <id>`.
+4. **Evidence must fail on the old code.** A command can be red at lock time only because its test did not exist yet. So `verify` checks out the commit where the contract was locked in a temporary worktree, copies the current test files over it, and runs the evidence there. If it passes, the criterion fails. Checks marked `regression` are exempt. The output from the old code goes to the receipt as `baselineOutput`, so the reviewer can see why it failed.
 
 The locked copy is stored in git, outside the working tree, and `sev run` keeps its own copy, so editing the file does not change what is checked. In planned runs the contract is evaluated on the last slice.
 
-Limits: the contract is local and is not evaluated in CI, although `pr-summary` includes it. The implementer can read the evidence commands and usually writes the tests they run, so the reviewer is asked to reject checks that do not prove their statement. `--yes` and `--confirm` trust the caller, like `--ack-high-risk`.
+Limits: for a brand-new feature, the evidence may fail on the old code just because the feature is missing, and the same happens when it needs an uncommitted file, a build output, or a new `package.json` script; read `baselineOutput`. Only `node_modules` is linked into the temporary worktree, so put any build step in the evidence command. The contract is local and is not evaluated in CI, although `pr-summary` includes it. The implementer can read the evidence commands and usually writes the tests they run, so the reviewer is asked to reject checks that do not prove their statement. `--yes` and `--confirm` trust the caller, like `--ack-high-risk`.
 
 Configure it with `"acceptance": { "required": false, "approvalMinRisk": "medium" }`. `required` makes `verify` fail without a contract; `approvalMinRisk` accepts `low` (always ask), `medium`, `high`, or `never`.
 
@@ -348,7 +349,7 @@ When several verify outcomes apply: guard violation (2) > command failure (1) > 
 {
   "verifyCommands": ["npm test"],
   "protectedPaths": [".env", ".env.*", "**/.env", "**/.env.*", "secrets/**", "**/secrets/**"],
-  "highRiskPatterns": ["migrations/**", "**/migrations/**", "auth/**", "**/auth/**", "**/*auth*", "**/schema.prisma", "**/*.sql", ".github/workflows/**"],
+  "highRiskPatterns": ["migrations/**", "**/migrations/**", "auth/**", "**/auth/**", "**/*auth*", "payment/**", "**/payment/**", "payments/**", "**/payments/**", "billing/**", "**/billing/**", "**/*payment*", "**/*Payment*", "**/*billing*", "**/*Billing*", "**/schema.prisma", "**/*.sql", ".github/workflows/**"],
   "forbidTestDeletion": true,
   "forbidTestWeakening": true,
   "maxFixCycles": 3,

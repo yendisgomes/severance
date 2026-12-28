@@ -37,7 +37,7 @@ export function buildPrSummary(receipt: Receipt, report: RunReport | null): stri
   const rtg = receipt.redToGreen;
   if (rtg) {
     const label = rtg.recorded
-      ? `recorded (\`${rtg.command}\` failed with exit ${rtg.recordedExitCode ?? "?"}) → ${rtg.passedNow ? "passes now ✅" : "still failing ❌"}`
+      ? `recorded (\`${rtg.command}\` failed with exit ${rtg.recordedExitCode ?? "?"}) → ${rtg.passedNow ? "passes now ✅" : "still failing ❌"}${rtg.failsOnOldCode === false ? ", but also passes on the old code ❌" : ""}`
       : `not recorded${rtg.required ? " (required)" : ""}`;
     lines.push(`**Red → green:** ${label}`);
   }

@@ -34,7 +34,7 @@ The user states a request in natural language. You drive it to a verified delive
 
 1. Agree on when the task is done. Write `.workflow/acceptance.json` with 2-5 observable criteria, then run `sev contract --lock` before any edit (`sev plan` already does both):
    `{ "task": "...", "risk": "low|medium|high", "criteria": [{ "id": "...", "statement": "...", "command": "..." }] }`
-   - `command` exits 0 only when the criterion holds, so it must fail today; add `"regression": true` for existing behavior that must keep working. Use `"manual": "<what to check>"` instead only when no command can prove it.
+   - `command` exits 0 only when the criterion holds, so it must fail today, and `verify` also runs it with your tests on the old code, where it must still fail; add `"regression": true` for existing behavior that must keep working. Use `"manual": "<what to check>"` instead only when no command can prove it.
    - Exit 3: **stop**, show the user the criteria and the reasons, and wait. Run `sev contract --approve --yes` only after they explicitly approve. If the contract has to change later, ask again.
 2. Where practical, write a failing test or reproduction first and record it: `sev record-red --cmd "<command>"`.
 3. Implement the minimum that satisfies the criteria. Keep unrelated refactors out.

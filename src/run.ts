@@ -294,7 +294,7 @@ function reviewPrompt(workdir: string, task: string, receipt: Receipt, base: str
     "- Tests were not deleted, skipped, or weakened; the receipt status is passed.",
     "",
     ...(receipt.contract
-      ? ["- Acceptance contract (in the receipt): for each criterion, confirm that its evidence really proves the statement. A trivial, hard-coded, or unrelated check is a critical issue.", ""]
+      ? ["- Acceptance contract (in the receipt): for each criterion, confirm that its evidence really proves the statement. A trivial, hard-coded, or unrelated check is a critical issue. baselineOutput shows how it failed on the old code: a missing file, dependency, or build step there, or a typo, is not evidence.", ""]
       : []),
     ...(extra.length > 0 ? [...extra, ""] : []),
     ...(customInstructions !== undefined ? customSpecialistSection(role, customInstructions) : specialistSection(role as ReviewRole, workdir)),
