@@ -82,6 +82,20 @@ function emptyTree(root: string): string {
   return git(root, ["hash-object", "-t", "tree", "/dev/null"]).stdout.toString().trim();
 }
 
+/**
+ * Resolve the diff base of a run to an immutable object id: the given ref, else HEAD, else the
+ * empty tree. Callers pin it before any agent starts, because an agent can commit or move refs
+ * and anything verified against a moving base would hide those commits from the guards.
+ */
+export function pinBase(root: string, ref?: string): string {
+  const empty = emptyTree(root);
+  if (ref === undefined) return headCommit(root) ?? empty;
+  if (ref === empty) return empty;
+  const sha = resolveCommit(root, ref);
+  if (sha === null) throw new GitError(`unknown base ref: ${ref}`);
+  return sha;
+}
+
 function parseNameStatus(buf: Buffer): FileChange[] {
   const parts = buf.toString("utf8").split("\0");
   const out: FileChange[] = [];
@@ -118,7 +132,7 @@ export function collectChanges(root: string, baseRef?: string): ChangeSet {
   const head = headCommit(root);
   let base: string;
   if (baseRef !== undefined) {
-    if (resolveCommit(root, baseRef) === null) throw new GitError(`unknown base ref: ${baseRef}`);
+    pinBase(root, baseRef); // throws when the ref is unknown
     base = baseRef;
   } else {
     base = head ?? emptyTree(root);

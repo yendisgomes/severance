@@ -98,7 +98,7 @@ Inspects the working tree: the diff against `HEAD` (or `--base`) plus untracked 
 1. Exit **2** if a `protectedPaths` glob changed.
 2. Exit **2** if a test file was deleted, a test diff adds `.skip`, `.only`, `xit(`, `xtest(`, or `xdescribe(`, or a modified test file drops assertions on net without adding a test case.
 3. Exit **2** if `requireRedProof` is true and there is no recorded red proof whose command passes now.
-4. Classifies risk: **high** if a changed path matches `highRiskPatterns`; **medium** if a manifest/CI file changed or at least 10 files changed; otherwise **low**.
+4. Classifies risk: **high** if a changed path matches `highRiskPatterns`, or if an existing `package.json` script is changed, removed, or given a new `pre`/`post` hook (commands like `npm test` only name a script, so editing it changes what the gate proves); **medium** if a manifest/CI file changed or at least 10 files changed; otherwise **low**.
 5. Runs `verifyCommands` in order.
 6. Records visual evidence (preview URL and screenshots with sha256 and size). A missing `--screenshot` exits **4**.
 7. Writes `.workflow/last-receipt.json`, including `redToGreen` and `visualEvidence`.
@@ -108,6 +108,8 @@ Inspects the working tree: the diff against `HEAD` (or `--base`) plus untracked 
 Runs the command and records `.workflow/red-proof.json` only if it fails. If the command exits 0, `record-red` exits 1: a red proof must fail first.
 
 ### run
+
+Before any agent starts, `run` resolves the diff base (`--base` or `HEAD`) to a commit. Every cycle is verified and reviewed against that commit, so changes the agent commits itself are still checked. Planned worktree runs advance the base only to the last verified slice checkpoint, including on `--resume`.
 
 For each cycle, up to `--max-cycles` (default `maxFixCycles`, 3):
 

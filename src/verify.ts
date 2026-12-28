@@ -9,6 +9,7 @@ import {
   collectChanges,
   fileDiffLines,
   findRepoRoot,
+  git,
   readUntrackedText,
   type FileChange,
 } from "./git.js";
@@ -272,8 +273,44 @@ export function checkTestWeakening(
   return { ok: violations.length === 0, violations };
 }
 
-export function classifyRisk(files: FileChange[], cfg: WorkflowConfig): { level: RiskLevel; reasons: string[] } {
+function parseScripts(text: string): Record<string, unknown> {
+  try {
+    const scripts = (JSON.parse(text) as { scripts?: unknown } | null)?.scripts;
+    return typeof scripts === "object" && scripts !== null ? (scripts as Record<string, unknown>) : {};
+  } catch {
+    return {}; // unreadable manifest: every base script counts as removed
+  }
+}
+
+/**
+ * verifyCommands such as "npm test" only name a script, so editing that script changes what the
+ * gate proves. Reports existing scripts that were changed or removed, and new pre/post hooks
+ * around them. Unrelated new scripts are not reported.
+ */
+export function scriptChangeReasons(root: string, base: string, files: FileChange[]): string[] {
   const reasons: string[] = [];
+  const manifests = new Set(files.filter((f) => f.status !== "untracked").map((f) => f.oldPath ?? f.path));
+  for (const file of manifests) {
+    if (path.posix.basename(file) !== "package.json") continue;
+    const shown = git(root, ["show", `${base}:${file}`], true);
+    if (shown.code !== 0) continue; // not in the base: nothing to weaken
+    const before = parseScripts(shown.stdout.toString("utf8"));
+    const abs = path.join(root, file);
+    const after = parseScripts(existsSync(abs) ? readFileSync(abs, "utf8") : "");
+    for (const name of Object.keys(before)) {
+      if (!Object.hasOwn(after, name)) reasons.push(`${file} removes script "${name}"`);
+      else if (after[name] !== before[name]) reasons.push(`${file} changes script "${name}"`);
+    }
+    for (const name of Object.keys(after)) {
+      const target = /^(?:pre|post)(.+)$/.exec(name)?.[1];
+      if (target && Object.hasOwn(before, target) && !Object.hasOwn(before, name)) reasons.push(`${file} adds script "${name}", which runs with "${target}"`);
+    }
+  }
+  return reasons;
+}
+
+export function classifyRisk(files: FileChange[], cfg: WorkflowConfig, scriptReasons: string[] = []): { level: RiskLevel; reasons: string[] } {
+  const reasons: string[] = [...scriptReasons];
   for (const change of files) {
     for (const p of touchedPaths(change)) {
       const pattern = matchesAny(p, cfg.highRiskPatterns);
@@ -389,7 +426,7 @@ export function verify(opts: VerifyOptions): { receipt: Receipt; exitCode: numbe
     testWeakening: checkTestWeakening(root, changes.files, changes.trackedDiff, cfg),
     redProof: red.guard,
   };
-  const risk = classifyRisk(changes.files, cfg);
+  const risk = classifyRisk(changes.files, cfg, scriptChangeReasons(root, changes.base, changes.files));
   let commands: CommandResult[];
   let affectedPackages: AffectedPackages | undefined;
   if (cfg.verifyScope === "affected") {
