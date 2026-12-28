@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { reviewedBySameModel } from "./adapters.js";
 import { findRepoRoot } from "./git.js";
 import type { Receipt } from "./verify.js";
 import type { RunReport } from "./run.js";
@@ -25,10 +26,25 @@ function cell(text: string): string {
   return text.replace(/\|/g, "\\|").replace(/\n/g, " ");
 }
 
+const DATA_FILE = /(^|\/)migrations?\/|\.sql$|(^|\/)schema\.prisma$/;
+const DEPENDENCY_FILE = /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.(toml|lock)|go\.(mod|sum)|pyproject\.toml|requirements\.txt|Gemfile(\.lock)?)$/;
+
+function undoNote(files: string[]): string {
+  const data = files.filter((f) => DATA_FILE.test(f));
+  let note = "revert the merge commit";
+  if (files.some((f) => DEPENDENCY_FILE.test(f))) note += ", then reinstall dependencies";
+  if (data.length > 0) note += `. ⚠️ A revert does not undo data changes; plan the rollback of ${data.map((f) => `\`${f}\``).join(", ")} before merging`;
+  return note;
+}
+
 export function buildPrSummary(receipt: Receipt, report: RunReport | null): string {
   const lines: string[] = [];
   const passed = receipt.status === "passed";
   lines.push("## sev delivery", "");
+  const why = receipt.contract?.task || report?.task;
+  lines.push(`**Why:** ${why ? why.trim() : "not recorded; say what this is for before merging"}`);
+  lines.push(`**Size:** ${receipt.changedFiles.length} file(s)`);
+  lines.push(`**Undo:** ${undoNote(receipt.changedFiles.flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path])))}`, "");
   lines.push(`**Status:** ${passed ? "✅ passed" : `❌ ${receipt.status}`} (verify exit ${receipt.exitCode})`);
   if (report) lines.push(`**Autonomous run:** ${report.status} — ${report.cyclesUsed}/${report.maxCycles} cycle(s), adapter \`${report.adapter}\``);
   lines.push(`**Blast-radius risk:** ${receipt.riskLevel}${receipt.highRiskAcknowledged ? " (acknowledged by a human)" : ""}`);
@@ -100,6 +116,9 @@ export function buildPrSummary(receipt: Receipt, report: RunReport | null): stri
         lines.push(`- Reviewer: ${who(routing.review)}`);
       }
       lines.push("");
+    }
+    if (routing && reviewedBySameModel(routing.implement, reviews.at(-1)!.review!.reviewers ?? [])) {
+      lines.push("⚠️ Reviewed by the same model as the implementer, which tends to miss its own mistakes.", "");
     }
     for (const c of reviews) {
       const v = c.review!.verdict;

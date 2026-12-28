@@ -208,8 +208,8 @@ export function schema(): unknown {
         },
       },
       stats: {
-        description: "Summarize .workflow/telemetry.jsonl: total runs, pass rate, average duration, average cycles, status counts, top guard catches, and breakdown by adapter/model.",
-        flags: { "--json": "Print the summary as JSON.", "--cwd <dir>": "Directory inside the repository. Default: current directory." },
+        description: "Summarize .workflow/telemetry.jsonl: total runs, pass rate, average duration, average cycles, status counts, runs stopped for a person, reported cost, top guard catches, and breakdown by adapter/model.",
+        flags: { "--prs": "Ask GitHub (gh) which PRs opened by runs were merged; adds reverted, cost per merged PR, and days to merge.", "--gh-cmd <cmd>": "With --prs: gh executable or wrapper. Default: AW_GH_CMD or gh.", "--json": "Print the summary as JSON.", "--cwd <dir>": "Directory inside the repository. Default: current directory." },
       },
       "run-parallel": {
         description: "Run several tasks concurrently, each in its own isolated worktree, and print a unified summary. Tasks come from --tasks-file (JSON array of strings or { task, plan? } objects, or a Markdown bullet/checklist) and/or repeated --task.",
@@ -237,7 +237,7 @@ export function schema(): unknown {
         requireRedProof: "boolean (default false): verify exits 2 without a recorded red proof that passes now",
         acceptance: "{ required?: boolean (default false: verify fails without a locked contract), approvalMinRisk?: low|medium|high|never (default medium: lowest risk at which a person must approve the contract) }",
         visualEvidence: "{ enabled: boolean, previewUrl?: string, screenshots?: string[] }",
-        runner: "{ adapter: string, adapterCmd?: string, useWorktree: boolean, timeoutMs: number, implement?: PhaseRouting, review?: PhaseRouting, reviewPanel?: PanelMember[], reviewPanelMinRisk?: low|medium|high (default low), architect?: PhaseRouting, autoSpecialists?: boolean (default true when reviewPanel is configured, else false) }",
+        runner: "{ adapter: string, adapterCmd?: string, useWorktree: boolean, timeoutMs: number, passEnv?: string[] (default []: credential variables agents may see besides their own login, as NAME or PREFIX_*), implement?: PhaseRouting, review?: PhaseRouting, reviewPanel?: PanelMember[], reviewPanelMinRisk?: low|medium|high (default low), architect?: PhaseRouting, autoSpecialists?: boolean (default true when reviewPanel is configured, else false) }",
         execution: "{ defaultAdapter?: claude|codex|cursor|opencode|custom, defaultWorktree?: boolean (default false), planMode?: never|auto|always (default auto), autoSpecialists?: boolean }",
         "phases.architect / runner.architect": "PhaseRouting for the architect: { adapter?, model?, adapterCmd?, extraArgs?: string[] }",
         "runner.reviewPanel[].role": "general|security|data|architecture (default general)",

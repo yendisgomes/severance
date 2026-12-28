@@ -86,7 +86,7 @@ sev pr-summary [--receipt <path>] [--report <path>] [--out <path>]
 sev ci-check [--base <ref>] [--receipt <path>] [--json]
 sev doctor [--home <dir>] [--json]
 sev open-pr [--title "..."] [--base <branch>] [--draft | --ready] [--dry-run] [--no-push] [--gh-cmd <cmd>] [--json]
-sev stats [--json]
+sev stats [--prs [--gh-cmd <cmd>]] [--json]
 sev run-parallel (--tasks-file <path> | --task "<goal>"...) [--concurrency <n>] [--adapter ...] [--json]
 sev schema
 ```
@@ -152,7 +152,7 @@ For each cycle, up to `--max-cycles` (default `maxFixCycles`, 3):
 2. **Verify.** Runs `verify` mechanically. Exit 3 stops with `needs_human_approval` (exit 3). Exit 1 or 2 feeds the failure details into the next cycle.
 3. **Review.** Only after verify passes. Calls the adapter again in a fresh process with `AW_PHASE=review`, the goal, the diff, and the receipt. The reviewer must end with `{ "approved": boolean, "criticalIssues": string[], "summary": string }`, raw or in a fenced block. Approval finishes with `passed` (exit 0). Rejection feeds `criticalIssues` back. Non-JSON output counts as rejected.
 
-If cycles run out, the status is `circuit_breaker_tripped` (exit 1). Reports are written to `.workflow/run-report.json` and `.workflow/run-report.md`.
+If cycles run out, or a cycle fails exactly like an earlier one (ignoring timings and timestamps), the status is `circuit_breaker_tripped` (exit 1). Reports are written to `.workflow/run-report.json` and `.workflow/run-report.md`.
 
 `--worktree` (or `runner.useWorktree`) runs in `.workflow/worktrees/<run-id>` on branch `sev/<slug>-<short-id>`, leaving the main checkout alone. Reports and the receipt are copied back to the main checkout.
 
@@ -160,13 +160,17 @@ If cycles run out, the status is `circuit_breaker_tripped` (exit 1). Reports are
 
 | Adapter | Command template |
 | --- | --- |
-| `claude` | `claude -p --dangerously-skip-permissions < "$AW_PROMPT_FILE"` |
+| `claude` | `claude -p --output-format json --dangerously-skip-permissions < "$AW_PROMPT_FILE"` |
 | `codex` | `codex exec --full-auto - < "$AW_PROMPT_FILE"` |
 | `cursor` | `cursor-agent -p --force "$(cat "$AW_PROMPT_FILE")"` |
 | `opencode` | `opencode run "$(cat "$AW_PROMPT_FILE")"` |
 | `custom` | `--adapter-cmd "<cmd>"` or `runner.adapterCmd` |
 
-The adapter runs in the working directory with the prompt on stdin and in the file `AW_PROMPT_FILE`. Environment: `AW_PHASE` (`implement` or `review`), `AW_CYCLE`, `AW_TASK`, `AW_PROMPT_FILE`, `AW_WORKDIR`, `AW_RECEIPT_FILE`. Any CLI or script that reads these works. `--adapter-cmd` also overrides a built-in template.
+The adapter runs in the working directory with the prompt on stdin and in the file `AW_PROMPT_FILE`. Environment: `AW_PHASE` (`implement` or `review`), `AW_CYCLE`, `AW_TASK`, `AW_PROMPT_FILE`, `AW_WORKDIR`, `AW_RECEIPT_FILE`. Any CLI or script that reads these works. `--adapter-cmd` also overrides a built-in template. The `claude` template asks for JSON output because it reports the cost of each call; `sev` unwraps the answer before reading it.
+
+**Credentials.** Agents run without variables that look like credentials: names such as `*_TOKEN`, `*_SECRET`, `*_KEY`, or `*PASSWORD*`, and URLs that contain a password. Each built-in adapter keeps its own CLI's login (`opencode` and `custom` keep those of all known providers), plus `AWS_*` with `CLAUDE_CODE_USE_BEDROCK` and `GOOGLE_APPLICATION_CREDENTIALS` with `CLAUDE_CODE_USE_VERTEX`. `run` prints the withheld names on stderr. Allow others with `runner.passEnv`, for example `["GH_TOKEN", "MYAPP_*"]`; `["*"]` passes everything.
+
+This is not a sandbox. The agent still runs as your user and can read files such as `~/.aws` or `.env`, and verify commands still get the full environment. For real isolation, use a container or a user without credentials.
 
 ### Per-phase routing and review panel
 
@@ -197,6 +201,8 @@ Every adapter receives `AW_MODEL` (empty if unset) and `AW_REVIEWER` (the review
 ```
 
 `--dry-run` prints the resolved implement and review (or panel) routing. `run-report.json`, `run-report.md`, and `pr-summary` list each reviewer's adapter, model, and verdict.
+
+By default the reviewer uses the implementer's adapter and model. When every reviewer does, `run` warns on stderr and `pr-summary` says so; set `runner.review` to another model or adapter for an independent opinion. Custom adapters are not judged, because `sev` cannot tell which model they use.
 
 ### Slash commands and short syntax
 
@@ -257,7 +263,7 @@ Every reviewer's role, adapter, model, approval, critical issues, and `nonBlocki
 
 ### pr-summary and ci-check
 
-`pr-summary` prints a Markdown PR body: status, risk, red → green, verify command table, guard summary, adversarial review (from the run report), and visual evidence.
+`pr-summary` prints a Markdown PR body that starts with why the change was made (the contract or run task, or "not recorded"), its size in files, and how to undo it: revert the merge commit, with a warning when migrations, SQL, or a Prisma schema changed, since a revert does not undo data changes, or when dependencies must be reinstalled. Then come status, risk, red → green, verify command table, guard summary, adversarial review (from the run report), and visual evidence.
 
 `ci-check` exits 0 only if the receipt exists, has `status: "passed"`, and its diff hash equals the current diff hash (against `--base`, the `sev start` base the receipt used, or `HEAD`). Missing, failed, or stale receipts exit 2.
 
@@ -303,7 +309,9 @@ Unless `--json` or `--quiet` is set, `run` prints timestamped progress lines to 
 
 Completion notifications: `execution.notify` is `"none"` (default), `"os"`, or `"webhook"`, with `execution.notifyWebhookUrl`. CLI flags `--notify [os|webhook]` (bare `--notify` means `os`) and `--notify-url <url>` override the config. OS notifications use `osascript` on macOS and `notify-send` on Linux. Webhooks receive a JSON POST `{ runId, status, task, branch, durationMs, cyclesUsed, prUrl }`. Notification failures never fail the run; the outcome is recorded as `notification` in the report.
 
-Every completed `run` appends one JSON line to `.workflow/telemetry.jsonl` (gitignored and excluded from diffs) with `runId`, `timestamp`, `status`, `exitCode`, `durationMs`, `cyclesUsed`, `slicesCount`, `riskLevel`, `guardViolations`, `phases` (`{ phase, adapter, model, durationMs, role? }`), and `prUrl` when a PR was opened. `sev stats [--json]` summarizes total runs, pass rate, average duration, average cycles, status counts, top guard catches, and a breakdown by adapter/model.
+Every completed `run` appends one JSON line to `.workflow/telemetry.jsonl` (gitignored and excluded from diffs) with `runId`, `timestamp`, `status`, `exitCode`, `durationMs`, `cyclesUsed`, `slicesCount`, `riskLevel`, `guardViolations`, `phases` (`{ phase, adapter, model, durationMs, costUsd, role? }`, including the architect; `costUsd` is `null` when the CLI does not report a cost), and `prUrl` when a PR was opened. `sev stats [--json]` summarizes total runs, pass rate, average duration, average cycles, status counts, top guard catches, a breakdown by adapter/model, the reported cost with the number of phases that reported none, and human stops (runs that ended in `needs_human_approval`).
+
+`sev stats --prs` also asks GitHub, through `gh` (or `--gh-cmd`), about the PRs that runs opened: how many of all runs were merged, how many were reverted, how many could not be checked, the cost per merged PR (counting every run, discarded ones too), and the average days from run to merge. Reverts are found by "This reverts commit <sha>" in the local git history, so fetch first.
 
 ### Monorepo-aware verify
 

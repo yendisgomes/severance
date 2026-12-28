@@ -12,7 +12,7 @@ import {
 } from "./config.js";
 import { collectChanges, findRepoRoot, git, headCommit, pinBase, withGitLock } from "./git.js";
 import { ensureGitignore } from "./init.js";
-import { appendExtraArgs, invokeAdapter, parseReviewVerdict, resolveAdapterCommand, type ReviewVerdict } from "./adapters.js";
+import { agentEnv, appendExtraArgs, invokeAdapter, parseReviewVerdict, resolveAdapterCommand, reviewedBySameModel, type ReviewVerdict } from "./adapters.js";
 import { verify, type Receipt } from "./verify.js";
 import { createPlan, loadPlanFile, shouldPlanTask, type Plan, type PlanSlice } from "./plan.js";
 import { specialistSection, specialistTriggers } from "./specialists.js";
@@ -93,7 +93,7 @@ export interface CycleRecord {
   cycle: number;
   /** Slice id when the run executed a plan. */
   slice?: string;
-  implement: { exitCode: number | null; durationMs: number; promptFile: string; stderrExcerpt?: string };
+  implement: { exitCode: number | null; durationMs: number; costUsd: number | null; promptFile: string; stderrExcerpt?: string };
   verify: { exitCode: number; status: string; failures: string[] } | null;
   review: {
     exitCode: number | null;
@@ -111,6 +111,7 @@ export interface ReviewerRecord {
   model: string | null;
   exitCode: number | null;
   durationMs: number;
+  costUsd: number | null;
   approved: boolean;
   criticalIssues: string[];
   summary: string;
@@ -139,6 +140,8 @@ export interface PlanningInfo {
   resumed: boolean;
   statePath: string | null;
   slices: SliceReport[];
+  /** Present when this run called the architect. */
+  architect?: { adapter: string; model: string | null; durationMs: number; costUsd: number | null };
 }
 
 export interface RunReport {
@@ -194,6 +197,15 @@ function readIfExists(file: string): string {
 
 function clip(text: string, limit: number): string {
   return text.length <= limit ? text : text.slice(0, limit) + `\n... [truncated ${text.length - limit} chars]`;
+}
+
+/** Identity of a failure across cycles: timings and timestamps differ even when nothing else does. */
+function failureKey(failures: string[]): string {
+  return failures
+    .join("\n")
+    .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z?/g, "<time>")
+    .replace(/\b(duration_ms:?\s*)[\d.]+/g, "$1<ms>")
+    .replace(/\b\d+(\.\d+)?\s?(ms|s)\b/g, "<ms>");
 }
 
 export function summarizeVerifyFailures(receipt: Receipt): string[] {
@@ -664,7 +676,24 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
   }
   const contractExtra = typeof contract === "string" ? [] : contractSection(contract, true);
 
+  if (!blocked) {
+    const withheld = new Set([routing.implement, routing.review, ...routing.reviewPanel].flatMap((x) => agentEnv(process.env, x.adapter, cfg.runner.passEnv).withheld));
+    if (withheld.size > 0) progressLine(opts, `withheld from agents: ${[...withheld].join(", ")} (allow with runner.passEnv)`);
+    if (reviewedBySameModel(routing.implement, [routing.review, ...routing.reviewPanel])) progressLine(opts, "the reviewer uses the same model as the implementer; set runner.review to another one for an independent opinion");
+  }
+
+  const seenFailures = new Map<string, number>();
+  let repeated = "";
   for (let cycle = 1; cycle <= maxCycles && !blocked; cycle++) {
+    if (failures.length > 0) {
+      const key = failureKey(failures);
+      const first = seenFailures.get(key);
+      if (first !== undefined) {
+        repeated = `stopped early: cycle ${cycle - 1} failed exactly like cycle ${first}`;
+        break;
+      }
+      seenFailures.set(key, cycle - 1);
+    }
     const implPrompt = implementPrompt(workdir, opts.task, cycle, maxCycles, failures, verifyBase, [...(ctx?.implementExtra ?? []), ...(ctx?.implementExtra && contractExtra.length > 0 ? [""] : []), ...contractExtra]);
     const implPromptFile = path.join(promptDir, `cycle-${cycle}-implement.md`);
     writeFileSync(implPromptFile, implPrompt);
@@ -682,6 +711,7 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
       timeoutMs: cfg.runner.timeoutMs,
       model: routing.implement.model ?? undefined,
       adapter: routing.implement.adapter,
+      passEnv: cfg.runner.passEnv,
     });
     const record: CycleRecord = {
       cycle,
@@ -689,6 +719,7 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
       implement: {
         exitCode: impl.exitCode,
         durationMs: impl.durationMs,
+        costUsd: impl.costUsd,
         promptFile: path.relative(workdir, implPromptFile).split(path.sep).join("/"),
         ...(impl.exitCode !== 0 ? { stderrExcerpt: clip(impl.stderr.trim(), 1000) } : {}),
       },
@@ -774,6 +805,7 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
         reviewer: route.label,
         adapter: route.adapter,
         role,
+        passEnv: cfg.runner.passEnv,
       });
       const rv = parseReviewVerdict(rev.stdout);
       if (rev.exitCode !== 0 && rv.approved) {
@@ -787,6 +819,7 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
         model: route.model,
         exitCode: rev.exitCode,
         durationMs: rev.durationMs,
+        costUsd: rev.costUsd,
         approved: rv.approved,
         criticalIssues: rv.criticalIssues,
         summary: rv.summary,
@@ -856,7 +889,7 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
 
   if (status === "circuit_breaker_tripped") {
     exitCode = 1;
-    reason = `circuit breaker tripped after ${cycles.length} cycle(s); last failures: ${failures.join(" | ") || "none"}`;
+    reason = `circuit breaker tripped after ${cycles.length} cycle(s)${repeated ? `; ${repeated}` : ""}; last failures: ${failures.join(" | ") || "none"}`;
   }
 
   const report: RunReport = {
@@ -919,12 +952,15 @@ function guardViolationsOf(receipt: Receipt | null): string[] {
 function phasesOf(report: RunReport): TelemetryPhase[] {
   const phases: TelemetryPhase[] = [];
   const routing = report.routing;
+  const architect = report.planning?.architect;
+  if (architect) phases.push({ phase: "architect", ...architect });
   for (const c of report.cycles) {
     phases.push({
       phase: "implement",
       adapter: routing?.implement.adapter ?? report.adapter,
       model: routing?.implement.model ?? null,
       durationMs: c.implement.durationMs,
+      costUsd: c.implement.costUsd,
       ...(c.slice ? { slice: c.slice } : {}),
     });
     for (const rv of c.review?.reviewers ?? []) {
@@ -933,6 +969,7 @@ function phasesOf(report: RunReport): TelemetryPhase[] {
         adapter: rv.adapter,
         model: rv.model,
         durationMs: rv.durationMs,
+        costUsd: rv.costUsd,
         role: rv.role ?? "general",
         ...(c.slice ? { slice: c.slice } : {}),
       });

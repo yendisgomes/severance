@@ -267,6 +267,7 @@ export interface PlanResult {
   planPath: string;
   route: ArchitectRoute;
   durationMs: number;
+  costUsd: number | null;
 }
 
 export function createPlan(opts: PlanOptions): PlanResult {
@@ -291,6 +292,7 @@ export function createPlan(opts: PlanOptions): PlanResult {
     timeoutMs: cfg.runner.timeoutMs,
     model: route.model ?? undefined,
     adapter: route.adapter,
+    passEnv: cfg.runner.passEnv,
   });
   if (res.exitCode !== 0 || res.timedOut) {
     throw new PlanError(`architect adapter ${res.timedOut ? "timed out" : `exited ${res.exitCode ?? "null"}`}${res.stderr.trim() ? `: ${res.stderr.trim().slice(0, 800)}` : ""}`);
@@ -305,7 +307,7 @@ export function createPlan(opts: PlanOptions): PlanResult {
   const planPath = path.join(outRoot, PLAN_PATH);
   mkdirSync(path.dirname(planPath), { recursive: true });
   writeFileSync(planPath, JSON.stringify(plan, null, 2) + "\n");
-  return { plan, planPath, route, durationMs: res.durationMs };
+  return { plan, planPath, route, durationMs: res.durationMs, costUsd: res.costUsd };
 }
 
 export function formatPlan(plan: Plan): string {

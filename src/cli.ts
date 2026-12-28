@@ -47,7 +47,7 @@ Usage:
   ${CLI_NAME} ci-check [--base <ref>] [--receipt <path>] [--json] [--cwd <dir>]
   ${CLI_NAME} doctor [--home <dir>] [--json] [--cwd <dir>]
   ${CLI_NAME} open-pr [--title "..."] [--base <branch>] [--draft | --ready] [--dry-run] [--no-push] [--gh-cmd <cmd>] [--json] [--cwd <dir>]
-  ${CLI_NAME} stats [--json] [--cwd <dir>]
+  ${CLI_NAME} stats [--prs [--gh-cmd <cmd>]] [--json] [--cwd <dir>]
   ${CLI_NAME} run-parallel (--tasks-file <path> | --task "<goal>"...) [--concurrency <n>] [--adapter ...] [--json] [--cwd <dir>]
   ${CLI_NAME} schema
 
@@ -537,10 +537,10 @@ export async function main(argv: string[]): Promise<number> {
       case "stats": {
         const { values } = parseArgs({
           args: rest,
-          options: { json: { type: "boolean", default: false }, cwd: { type: "string" } },
+          options: { json: { type: "boolean", default: false }, prs: { type: "boolean", default: false }, "gh-cmd": { type: "string" }, cwd: { type: "string" } },
           strict: true,
         });
-        const stats = summarizeTelemetry(cwdOf(values.cwd));
+        const stats = summarizeTelemetry(cwdOf(values.cwd), { prs: values.prs, ghCmd: values["gh-cmd"] });
         process.stdout.write(values.json ? JSON.stringify(stats, null, 2) + "\n" : formatStats(stats) + "\n");
         return 0;
       }
