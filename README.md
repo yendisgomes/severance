@@ -46,8 +46,8 @@ To commit the skill inside one repository without root docs, run `sev install` (
 ## Install
 
 ```bash
-npx severance init        # once published
-# from a checkout:
+npx github:yendisgomes/severance init
+# or from a checkout:
 npm install && npm run build
 node dist/cli.js init
 ```
@@ -233,7 +233,7 @@ Every reviewer's role, adapter, model, approval, critical issues, and `nonBlocki
 
 `ci-check` exits 0 only if the receipt exists, has `status: "passed"`, and its diff hash equals the current diff hash (against `--base`, the `sev start` base the receipt used, or `HEAD`). Missing, failed, or stale receipts exit 2.
 
-The GitHub Action template runs `verify` on the PR diff and, when a receipt is committed, `ci-check --base origin/<base branch>`. It needs the `severance` package on npm.
+The GitHub Action template runs `verify` on the PR diff and, when a receipt is committed, `ci-check --base origin/<base branch>`. It runs Severance from GitHub, pinned to the commit in the `SEV` variable; update that commit to upgrade.
 
 A high-risk PR fails with exit 3 until a maintainer adds the label `sev:high-risk-approved`. The approval covers only the run that the label triggers: after another push, remove the label and add it again. Anyone who can label PRs can approve, so do not give agents that permission. The check blocks merges only if branch protection or a ruleset requires it.
 
