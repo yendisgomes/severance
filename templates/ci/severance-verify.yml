@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Severance runs from GitHub, pinned to a commit so the gate changes only when you update it.
-      SEV: github:yendisgomes/severance#0d1b9247f4e49bdb79575a80e118dd6460d0e34f
+      SEV: github:yendisgomes/severance#e01373ed833290200f8a79afc5621f4b53dd4337
       BASE_REF: ${{ github.base_ref }}
       # Human approval of a high-risk change: a maintainer adds this label. It counts only for the
       # run the label triggers, so any later push needs a new approval (remove and re-add it).
