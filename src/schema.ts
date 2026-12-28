@@ -3,7 +3,7 @@ export const CLI_NAME = "sev";
 export function schema(): unknown {
   return {
     name: CLI_NAME,
-    version: "0.6.0",
+    version: "0.7.0",
     product: "Severance",
     usage: "sev <command> [flags]",
     aliases: ["severance"],
@@ -92,9 +92,9 @@ export function schema(): unknown {
           "forbidTestWeakening: added .skip, .only, xit(, xtest(, xdescribe( in test files, including untracked -> exit 2",
           "forbidTestWeakening: modified test file with more assertions removed than added and no new test case -> exit 2",
           "requireRedProof: when true, a recorded red proof must exist and its command must pass now -> otherwise exit 2",
-          "risk: high if a changed path matches highRiskPatterns, or an existing package.json script is changed, removed, or given a new pre/post hook; medium if manifests/CI change or >= 10 files; else low",
+          "risk: high if a changed path matches highRiskPatterns, or an existing package.json script is changed, removed, or given a new pre/post hook; medium if manifests/CI change or >= 10 files or > 400 changed lines outside tests; else low",
           "verifyCommands run sequentially from the repository root",
-          "acceptance contract, when locked: every criterion's command must exit 0 -> otherwise exit 1; edited or never locked -> exit 2; approval or manual confirmation pending -> exit 3",
+          "acceptance contract, when locked: every criterion's command must exit 0, and fail on the commit where the contract was locked when run there with the current test files (regression checks are exempt) -> otherwise exit 1; edited or never locked -> exit 2; approval or manual confirmation pending -> exit 3",
           "ignored noise: .workflow/last-receipt.json, red-proof.json, run-report.*, worktrees/, prompts/",
         ],
         precedence: "guard violation (2) > command failure (1) > unacknowledged high risk (3) > passed (0)",
@@ -208,8 +208,8 @@ export function schema(): unknown {
         },
       },
       stats: {
-        description: "Summarize .workflow/telemetry.jsonl: total runs, pass rate, average duration, average cycles, status counts, top guard catches, and breakdown by adapter/model.",
-        flags: { "--json": "Print the summary as JSON.", "--cwd <dir>": "Directory inside the repository. Default: current directory." },
+        description: "Summarize .workflow/telemetry.jsonl: total runs, pass rate, average duration, average cycles, status counts, runs stopped for a person, reported cost, top guard catches, and breakdown by adapter/model.",
+        flags: { "--prs": "Ask GitHub (gh) which PRs opened by runs were merged; adds reverted, cost per merged PR, and days to merge.", "--gh-cmd <cmd>": "With --prs: gh executable or wrapper. Default: AW_GH_CMD or gh.", "--json": "Print the summary as JSON.", "--cwd <dir>": "Directory inside the repository. Default: current directory." },
       },
       "run-parallel": {
         description: "Run several tasks concurrently, each in its own isolated worktree, and print a unified summary. Tasks come from --tasks-file (JSON array of strings or { task, plan? } objects, or a Markdown bullet/checklist) and/or repeated --task.",
@@ -237,7 +237,7 @@ export function schema(): unknown {
         requireRedProof: "boolean (default false): verify exits 2 without a recorded red proof that passes now",
         acceptance: "{ required?: boolean (default false: verify fails without a locked contract), approvalMinRisk?: low|medium|high|never (default medium: lowest risk at which a person must approve the contract) }",
         visualEvidence: "{ enabled: boolean, previewUrl?: string, screenshots?: string[] }",
-        runner: "{ adapter: string, adapterCmd?: string, useWorktree: boolean, timeoutMs: number, implement?: PhaseRouting, review?: PhaseRouting, reviewPanel?: PanelMember[], reviewPanelMinRisk?: low|medium|high (default low), architect?: PhaseRouting, autoSpecialists?: boolean (default true when reviewPanel is configured, else false) }",
+        runner: "{ adapter: string, adapterCmd?: string, useWorktree: boolean, timeoutMs: number, passEnv?: string[] (default []: credential variables agents may see besides their own login, as NAME or PREFIX_*), implement?: PhaseRouting, review?: PhaseRouting, reviewPanel?: PanelMember[], reviewPanelMinRisk?: low|medium|high (default low), architect?: PhaseRouting, autoSpecialists?: boolean (default true when reviewPanel is configured, else false) }",
         execution: "{ defaultAdapter?: claude|codex|cursor|opencode|custom, defaultWorktree?: boolean (default false), planMode?: never|auto|always (default auto), autoSpecialists?: boolean }",
         "phases.architect / runner.architect": "PhaseRouting for the architect: { adapter?, model?, adapterCmd?, extraArgs?: string[] }",
         "runner.reviewPanel[].role": "general|security|data|architecture (default general)",

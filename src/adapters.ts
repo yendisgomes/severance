@@ -8,7 +8,7 @@ export type RunAdapter = (typeof RUN_ADAPTERS)[number];
  * named by $AW_PROMPT_FILE (also piped on stdin) and runs inside $AW_WORKDIR.
  */
 export const ADAPTER_TEMPLATES: Record<Exclude<RunAdapter, "custom">, string> = {
-  claude: 'claude -p --dangerously-skip-permissions < "$AW_PROMPT_FILE"',
+  claude: 'claude -p --output-format json --dangerously-skip-permissions < "$AW_PROMPT_FILE"',
   codex: 'codex exec --full-auto - < "$AW_PROMPT_FILE"',
   cursor: 'cursor-agent -p --force "$(cat "$AW_PROMPT_FILE")"',
   opencode: 'opencode run "$(cat "$AW_PROMPT_FILE")"',
@@ -31,6 +31,58 @@ export function appendExtraArgs(command: string, extraArgs: readonly string[] | 
 
 /** Environment variables that make Claude Code refuse a nested session. */
 export const NESTED_CLAUDE_ENV = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"] as const;
+
+/** Names that hold credentials. Matched per word, so MONKEY and MAX_TOKENS are kept. */
+const SECRET_NAME = /(^|_)(TOKEN|SECRETS?|PASSWORD|PASSWD|PASSPHRASE|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIALS?|PAT|DSN)(_|$)|_(KEY|AUTH)$|authtoken/i;
+/** A URL with a password in it, such as DATABASE_URL. */
+const SECRET_VALUE = /^[a-z][a-z0-9+.-]*:\/\/[^\s/@]*:[^\s/@]+@/i;
+
+/** What each agent CLI needs to log in. */
+const AGENT_LOGIN: Record<Exclude<RunAdapter, "custom">, string[]> = {
+  claude: ["ANTHROPIC_*", "CLAUDE_*"],
+  codex: ["OPENAI_*", "CODEX_*"],
+  cursor: ["CURSOR_*"],
+  opencode: ["OPENCODE_*", "ANTHROPIC_*", "OPENAI_*", "OPENROUTER_*", "GEMINI_*", "GOOGLE_GENERATIVE_AI_*", "GROQ_*", "MISTRAL_*", "DEEPSEEK_*", "XAI_*"],
+};
+
+/**
+ * The environment an agent runs with: credentials are withheld, except its own login and what
+ * runner.passEnv allows. An agent can be talked into leaking whatever it can read, so it gets less.
+ */
+export function agentEnv(env: NodeJS.ProcessEnv, adapter: string | undefined, passEnv: readonly string[] = []): { env: NodeJS.ProcessEnv; withheld: string[] } {
+  const own = (AGENT_LOGIN as Record<string, string[] | undefined>)[adapter ?? ""];
+  const login = own ?? Object.values(AGENT_LOGIN).flat();
+  const allowed = [...login, ...passEnv];
+  if (env.CLAUDE_CODE_USE_BEDROCK) allowed.push("AWS_*");
+  if (env.CLAUDE_CODE_USE_VERTEX) allowed.push("GOOGLE_APPLICATION_CREDENTIALS");
+  const isAllowed = (name: string) => allowed.some((p) => (p.endsWith("*") ? name.startsWith(p.slice(0, -1)) : name === p));
+  const out: NodeJS.ProcessEnv = {};
+  const withheld: string[] = [];
+  for (const [name, value] of Object.entries(env)) {
+    const secret = SECRET_NAME.test(name) || (SECRET_VALUE.test(value ?? "") && !/_proxy$/i.test(name));
+    if (secret && !isAllowed(name)) withheld.push(name);
+    else out[name] = value;
+  }
+  return { env: out, withheld };
+}
+
+/** True when nobody but the implementer's own model reviews. Custom commands are unknown, so they never count. */
+export function reviewedBySameModel(implement: { adapter: string; model: string | null }, reviewers: { adapter: string; model: string | null }[]): boolean {
+  return implement.adapter !== "custom" && reviewers.length > 0 && reviewers.every((r) => r.adapter === implement.adapter && r.model === implement.model);
+}
+
+/** `claude -p --output-format json` wraps the answer and reports what it cost. Other output is returned as is. */
+function unwrapOutput(stdout: string): { stdout: string; costUsd: number | null } {
+  try {
+    const parsed = JSON.parse(stdout) as unknown;
+    // With verbose output enabled, Claude Code prints every message; the result is the last one.
+    const last = (Array.isArray(parsed) ? parsed.at(-1) : parsed) as { result?: unknown; total_cost_usd?: unknown } | null;
+    if (typeof last?.total_cost_usd === "number") return { stdout: typeof last.result === "string" ? last.result : "", costUsd: last.total_cost_usd };
+  } catch {
+    // plain text
+  }
+  return { stdout, costUsd: null };
+}
 
 export function shellQuote(value: string): string {
   return "'" + value.replace(/'/g, "'\\''") + "'";
@@ -83,6 +135,8 @@ export interface AdapterInvocation {
   adapter?: string;
   /** Specialist review role, exposed as AW_REVIEW_ROLE. */
   role?: string;
+  /** Credentials the agent may see, from runner.passEnv. */
+  passEnv?: readonly string[];
 }
 
 export interface AdapterResult {
@@ -92,12 +146,14 @@ export interface AdapterResult {
   stderr: string;
   durationMs: number;
   timedOut: boolean;
+  /** Reported by the CLI; null when it does not say. */
+  costUsd: number | null;
 }
 
 export function invokeAdapter(inv: AdapterInvocation): AdapterResult {
   const start = Date.now();
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...agentEnv(process.env, inv.adapter, inv.passEnv).env,
     AW_PHASE: inv.phase,
     AW_CYCLE: String(inv.cycle),
     AW_TASK: inv.task,
@@ -124,7 +180,7 @@ export function invokeAdapter(inv: AdapterInvocation): AdapterResult {
   return {
     exitCode: res.status,
     signal: res.signal ?? null,
-    stdout: res.stdout ?? "",
+    ...unwrapOutput(res.stdout ?? ""),
     stderr: (res.stderr ?? "") + (res.error ? `\n${res.error.message}` : ""),
     durationMs: Date.now() - start,
     timedOut: (res.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT",

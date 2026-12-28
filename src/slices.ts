@@ -229,6 +229,7 @@ export function runPlanned(
 ): RunReport {
   const startedAt = new Date().toISOString();
   let plan: Plan;
+  let architect: NonNullable<RunReport["planning"]>["architect"];
   let workdir = repoRoot;
   let branch: string | null = null;
   let worktreeRel: string | null = null;
@@ -304,6 +305,7 @@ export function runPlanned(
         outRoot: workdir,
       });
       plan = created.plan;
+      architect = { adapter: created.route.adapter, model: created.route.model, durationMs: created.durationMs, costUsd: created.costUsd };
     }
   }
 
@@ -474,6 +476,7 @@ export function runPlanned(
 
   const pc: PlannedContext = { plan, planPath, reason, resumed: resume !== null, state, workdir, branch, worktreeRel, runId };
   const agg = aggregate({ ...opts, task, base }, repoRoot, cfg, pc, startedAt, sliceReports, { status: finalStatus, exitCode: finalExit, reason: finalReason, receipt: lastReceipt }, cycles);
+  if (architect && agg.planning) agg.planning.architect = architect;
   finishReports(repoRoot, workdir, agg, writeReports);
   return agg;
 }

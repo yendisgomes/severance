@@ -62,6 +62,8 @@ export interface RunnerConfig {
   adapterCmd?: string;
   useWorktree: boolean;
   timeoutMs: number;
+  /** Credential variables agents may see besides their own login. "NAME" or "PREFIX_*". */
+  passEnv: string[];
   implement?: PhaseRouting;
   review?: PhaseRouting;
   reviewPanel?: ReviewPanelMember[];
@@ -143,14 +145,14 @@ export const CONFIG_FILE = "workflow.config.json";
 export const DEFAULT_CONFIG: WorkflowConfig = {
   verifyCommands: ["npm test"],
   protectedPaths: [".env", ".env.*", "**/.env", "**/.env.*", "secrets/**", "**/secrets/**"],
-  highRiskPatterns: ["migrations/**", "**/migrations/**", "auth/**", "**/auth/**", "**/*auth*", "**/schema.prisma", "**/*.sql", ".github/workflows/**"],
+  highRiskPatterns: ["migrations/**", "**/migrations/**", "auth/**", "**/auth/**", "**/*auth*", "payment/**", "**/payment/**", "payments/**", "**/payments/**", "billing/**", "**/billing/**", "**/*payment*", "**/*Payment*", "**/*billing*", "**/*Billing*", "**/schema.prisma", "**/*.sql", ".github/workflows/**"],
   forbidTestDeletion: true,
   forbidTestWeakening: true,
   maxFixCycles: 3,
   requireRedProof: false,
   visualEvidence: { enabled: false },
   acceptance: { required: false, approvalMinRisk: "medium" },
-  runner: { adapter: "claude", useWorktree: false, timeoutMs: 30 * 60 * 1000, reviewPanelMinRisk: "low" },
+  runner: { adapter: "claude", useWorktree: false, timeoutMs: 30 * 60 * 1000, passEnv: [], reviewPanelMinRisk: "low" },
   execution: { planMode: "auto" },
   phases: {},
   verifyScope: "all",
@@ -409,6 +411,7 @@ export function parseConfigJson(text: string): WorkflowConfig {
       if (typeof r.timeoutMs !== "number" || r.timeoutMs <= 0) throw new ConfigError(`${CONFIG_FILE}: "runner.timeoutMs" must be a positive number`);
       cfg.runner.timeoutMs = r.timeoutMs;
     }
+    if (r.passEnv !== undefined) cfg.runner.passEnv = stringArray(r.passEnv, "runner.passEnv");
     if (r.implement !== undefined) cfg.runner.implement = parseRouting(r.implement, "runner.implement", false);
     if (r.review !== undefined) cfg.runner.review = parseRouting(r.review, "runner.review", false);
     if (r.reviewPanel !== undefined) {

@@ -34,7 +34,7 @@ The user states a request in natural language. You drive it to a verified delive
 
 1. Agree on when the task is done. Write `.workflow/acceptance.json` with 2-5 observable criteria, then run `sev contract --lock` before any edit (`sev plan` already does both):
    `{ "task": "...", "risk": "low|medium|high", "criteria": [{ "id": "...", "statement": "...", "command": "..." }] }`
-   - `command` exits 0 only when the criterion holds, so it must fail today; add `"regression": true` for existing behavior that must keep working. Use `"manual": "<what to check>"` instead only when no command can prove it.
+   - `command` exits 0 only when the criterion holds, so it must fail today, and `verify` also runs it with your tests on the old code, where it must still fail; add `"regression": true` for existing behavior that must keep working. Use `"manual": "<what to check>"` instead only when no command can prove it.
    - Exit 3: **stop**, show the user the criteria and the reasons, and wait. Run `sev contract --approve --yes` only after they explicitly approve. If the contract has to change later, ask again.
 2. Where practical, write a failing test or reproduction first and record it: `sev record-red --cmd "<command>"`.
 3. Implement the minimum that satisfies the criteria. Keep unrelated refactors out.
@@ -58,20 +58,20 @@ Run `sev verify`. Flags, chosen as needed:
 | 3 | High-risk change, contract waiting for approval, or manual criterion to confirm | **Stop.** Show the user a short brief (what changed, why it is high risk, receipt) and wait for explicit approval. Never self-approve. |
 | 4 | Usage or environment error | Fix the invocation or environment (for example, not a git repository), rerun. |
 
-Stop after 3 failed fix cycles and report the failing output and the receipt instead of looping.
+Stop after 3 failed fix cycles, or as soon as the same failure comes back, and report the failing output and the receipt instead of looping.
 
 ## 4. Fresh-context adversarial review
 
 Only after `verify` exits 0. The reviewer must not be the context that wrote the code.
 
 - **Inside Claude Code or Cursor:** start a clean subagent. Give it only the goal and acceptance criteria, the diff (`git diff <base>` with the receipt's `base`, plus untracked files), and `.workflow/last-receipt.json`. Ask it to try to break the change: spec gaps, edge cases, regressions, weakened tests, scope creep.
-- **Headless or isolated:** `sev run "<task>"` performs implementation, verification, and fresh-process review with a circuit breaker.
+- **Headless or isolated:** `sev run "<task>"` performs implementation, verification, and fresh-process review with a circuit breaker. If it warns that the reviewer uses the implementer's model, tell the user; `--review-adapter` or `--review-model` picks another one. Agents run without credential variables; if the task needs one, ask the user to add it to `runner.passEnv`.
 - **Specialist focus** when the diff touches sensitive areas: `security` (auth, permissions, secrets, payments, input handling), `data` (schema, migrations, SQL, queries), `architecture` (many modules, public contracts, large refactors). Ask the reviewer to apply that lens, or rely on the specialist reviewers `run` adds automatically.
 - Critical findings go back to implementation; fix, rerun `verify`, and review again within the cycle limit.
 
 ## 5. Deliver
 
-Run `sev pr-summary` to render the evidence. If the user asked for a pull request, `sev open-pr` (or `run --open-pr`) pushes the branch and opens a draft PR with that body. `sev stats` summarizes past runs. Give the user a concise summary:
+Run `sev pr-summary` to render the evidence. If the user asked for a pull request, `sev open-pr` (or `run --open-pr`) pushes the branch and opens a draft PR with that body. `sev stats` summarizes past runs and their cost; `--prs` adds what was merged or reverted. Give the user a concise summary:
 
 - what changed, and the branch or worktree;
 - each acceptance criterion, with its result and evidence;

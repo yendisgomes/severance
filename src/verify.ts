@@ -12,9 +12,11 @@ import {
   git,
   readRecordedBase,
   readUntrackedText,
+  type ChangeSet,
   type FileChange,
 } from "./git.js";
 import { CONTRACT_PATH, draftDiffers, evaluateContract, readLocked, type ContractResult, type LockedContract } from "./contract.js";
+import { runOnOldCode } from "./old-code.js";
 import { RED_PROOF_PATH, readRedProof } from "./red.js";
 import { selectAffected, type AffectedPackages } from "./monorepo.js";
 import { runE2e, type E2eResult } from "./e2e.js";
@@ -55,6 +57,8 @@ export interface RedToGreen {
   recordedExitCode?: number;
   required: boolean;
   passedNow: boolean;
+  /** Whether the command, with the current tests, still fails on the code it was recorded against. Absent when it could not be checked. */
+  failsOnOldCode?: boolean;
 }
 
 export interface ScreenshotEvidence {
@@ -163,6 +167,7 @@ const ASSERTION = /^\s*assert\s+\S|\bexpect\s*\(|\bassert\w*!?\s*\(|\bassert\.|\
 const TEST_CASE = /(^|[^\w.])(it|test|specify)\s*(\.(each|concurrent|sequential))?\s*[(<]|^\s*(async\s+)?def\s+test\w*\s*\(|^\s*func\s+Test\w*\s*\(|#\[test\]|@Test\b/;
 const MANIFEST = /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.toml|Cargo\.lock|go\.mod|go\.sum|pyproject\.toml|requirements\.txt|Gemfile|Gemfile\.lock|Dockerfile|docker-compose\.ya?ml|\.github\/workflows\/.*)$/;
 const MEDIUM_FILE_COUNT = 10;
+const MEDIUM_LINE_COUNT = 400;
 
 export function isTestFile(file: string): boolean {
   return TEST_FILE.test(file);
@@ -177,7 +182,7 @@ export function truncate(text: string, limit = OUTPUT_LIMIT): { text: string; tr
   };
 }
 
-export function runCommand(root: string, command: string, timeoutMs = COMMAND_TIMEOUT_MS): CommandResult {
+export function runCommand(root: string, command: string, timeoutMs = COMMAND_TIMEOUT_MS, extraEnv: NodeJS.ProcessEnv = {}): CommandResult {
   const start = Date.now();
   const res = spawnSync(command, {
     cwd: root,
@@ -185,7 +190,7 @@ export function runCommand(root: string, command: string, timeoutMs = COMMAND_TI
     encoding: "utf8",
     timeout: timeoutMs,
     maxBuffer: 64 * 1024 * 1024,
-    env: { ...process.env, AGENT_WORKFLOW_VERIFY: "1" },
+    env: { ...process.env, AGENT_WORKFLOW_VERIFY: "1", ...extraEnv },
   });
   const durationMs = Date.now() - start;
   const out = truncate(res.stdout ?? "");
@@ -324,7 +329,19 @@ export function scriptChangeReasons(root: string, base: string, files: FileChang
   return reasons;
 }
 
-export function classifyRisk(files: FileChange[], cfg: WorkflowConfig, scriptReasons: string[] = []): { level: RiskLevel; reasons: string[] } {
+/** Added plus removed lines. Test files are left out, so writing more tests never raises the risk. */
+function countChangedLines(root: string, changes: ChangeSet): number {
+  let total = 0;
+  for (const f of fileDiffLines(changes.trackedDiff)) if (!isTestFile(f.file)) total += f.added.length + f.removed.length;
+  for (const file of changes.untracked) {
+    if (isTestFile(file)) continue;
+    const text = readUntrackedText(root, file);
+    if (text !== "" && !text.includes("\0")) total += text.replace(/\n$/, "").split("\n").length;
+  }
+  return total;
+}
+
+export function classifyRisk(files: FileChange[], cfg: WorkflowConfig, scriptReasons: string[] = [], changedLines = 0): { level: RiskLevel; reasons: string[] } {
   const reasons: string[] = [...scriptReasons];
   for (const change of files) {
     for (const p of touchedPaths(change)) {
@@ -338,6 +355,7 @@ export function classifyRisk(files: FileChange[], cfg: WorkflowConfig, scriptRea
     if (MANIFEST.test(change.path)) reasons.push(`${change.path} changes dependencies, build, or CI`);
   }
   if (files.length >= MEDIUM_FILE_COUNT) reasons.push(`${files.length} files changed (>= ${MEDIUM_FILE_COUNT})`);
+  if (changedLines > MEDIUM_LINE_COUNT) reasons.push(`${changedLines} lines changed outside tests (> ${MEDIUM_LINE_COUNT})`);
   if (reasons.length > 0) return { level: "medium", reasons };
   return { level: "low", reasons };
 }
@@ -363,6 +381,10 @@ export function evaluateRedProof(root: string, cfg: WorkflowConfig): { redToGree
       detail: `red proof command still fails (exit ${rerun.exitCode ?? "null"}): ${proof.command}`,
     });
   }
+  const old = passedNow ? runOnOldCode(root, proof.head, [proof.command])?.get(proof.command) : undefined;
+  if (cfg.requireRedProof && old?.exitCode === 0) {
+    violations.push({ file: RED_PROOF_PATH, rule: "requireRedProof", detail: `red proof command also passes on the code before the change, so it does not prove it: ${proof.command}` });
+  }
   return {
     redToGreen: {
       recorded: true,
@@ -371,6 +393,7 @@ export function evaluateRedProof(root: string, cfg: WorkflowConfig): { redToGree
       recordedExitCode: proof.exitCode,
       required: cfg.requireRedProof,
       passedNow,
+      ...(old ? { failsOnOldCode: old.exitCode !== 0 } : {}),
     },
     guard: { ok: violations.length === 0, violations },
   };
@@ -450,7 +473,7 @@ export function verify(opts: VerifyOptions): { receipt: Receipt; exitCode: numbe
     testWeakening: checkTestWeakening(root, changes.files, changes.trackedDiff, cfg),
     redProof: red.guard,
   };
-  const risk = classifyRisk(changes.files, cfg, [...humanReasons, ...scriptChangeReasons(root, changes.base, changes.files)]);
+  const risk = classifyRisk(changes.files, cfg, [...humanReasons, ...scriptChangeReasons(root, changes.base, changes.files)], countChangedLines(root, changes));
   let commands: CommandResult[];
   let affectedPackages: AffectedPackages | undefined;
   if (cfg.verifyScope === "affected") {
@@ -594,7 +617,7 @@ export function formatReceipt(receipt: Receipt): string {
   if (receipt.contract) lines.push(...contractLines(receipt.contract));
   const rtg = receipt.redToGreen;
   lines.push(
-    `red -> green: ${rtg.recorded ? `recorded (${rtg.command}), passes now: ${rtg.passedNow ? "yes" : "no"}` : "not recorded"}${rtg.required ? " (required)" : ""}`,
+    `red -> green: ${rtg.recorded ? `recorded (${rtg.command}), passes now: ${rtg.passedNow ? "yes" : "no"}${rtg.failsOnOldCode === false ? ", but it also passes on the old code" : ""}` : "not recorded"}${rtg.required ? " (required)" : ""}`,
   );
   if (receipt.affectedPackages) {
     const a = receipt.affectedPackages;

@@ -606,7 +606,7 @@ test("run: built-in adapters receive --model through AW_MODEL", () => {
   try {
     const dry = cli(dir, ["run", "--task", "x", "--adapter", "claude", "--implement-model", "opus", "--review-adapter", "codex", "--review-model", "gpt", "--dry-run"]);
     assert.equal(dry.code, 0, dry.stderr);
-    assert.match(dry.stdout, /implement: claude model=opus -> claude -p --dangerously-skip-permissions --model "\$AW_MODEL" < "\$AW_PROMPT_FILE"/);
+    assert.match(dry.stdout, /implement: claude model=opus -> claude -p --output-format json --dangerously-skip-permissions --model "\$AW_MODEL" < "\$AW_PROMPT_FILE"/);
     assert.match(dry.stdout, /review: codex model=gpt -> codex exec --full-auto --model "\$AW_MODEL" - < "\$AW_PROMPT_FILE"/);
   } finally {
     cleanup(dir);
