@@ -3,7 +3,7 @@ export const CLI_NAME = "sev";
 export function schema(): unknown {
   return {
     name: CLI_NAME,
-    version: "0.6.0",
+    version: "0.7.0",
     product: "Severance",
     usage: "sev <command> [flags]",
     aliases: ["severance"],
