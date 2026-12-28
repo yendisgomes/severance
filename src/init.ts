@@ -67,6 +67,7 @@ export const GITIGNORE_ENTRIES = [
   ".workflow/state.json",
   ".workflow/progress.md",
   ".workflow/plan.json",
+  ".workflow/acceptance.json",
   ".workflow/telemetry.jsonl",
   ".workflow/e2e-server.log",
   ".workflow/pr-body.md",

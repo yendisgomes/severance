@@ -14,6 +14,7 @@ Do not edit files. Read the task and the repository layout, then design the smal
    - lists expected files and concrete acceptance criteria;
    - depends only on earlier slices.
 4. Prefer 2-6 slices. Use 1 slice when the task is small.
+5. Write the acceptance contract for the whole task: 2-7 criteria the requester can observe, each with a command that fails today and exits 0 only when the criterion holds. Set `regression` for existing behavior that must keep working. Use `manual` only when no command can prove it.
 
 Return exactly one JSON object:
 
@@ -23,6 +24,7 @@ Return exactly one JSON object:
   "architectureNotes": ["..."],
   "slices": [
     { "id": "slice-1", "title": "...", "goal": "...", "expectedFiles": ["..."], "acceptanceCriteria": ["..."] }
-  ]
+  ],
+  "acceptance": { "risk": "low", "criteria": [{ "id": "...", "statement": "...", "command": "..." }] }
 }
 ```

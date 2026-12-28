@@ -32,7 +32,10 @@ The user states a request in natural language. You drive it to a verified delive
 
 ## 2. Implement
 
-1. Restate the goal and 2-5 checkable acceptance criteria.
+1. Agree on when the task is done. Write `.workflow/acceptance.json` with 2-5 observable criteria, then run `sev contract --lock` before any edit (`sev plan` already does both):
+   `{ "task": "...", "risk": "low|medium|high", "criteria": [{ "id": "...", "statement": "...", "command": "..." }] }`
+   - `command` exits 0 only when the criterion holds, so it must fail today; add `"regression": true` for existing behavior that must keep working. Use `"manual": "<what to check>"` instead only when no command can prove it.
+   - Exit 3: **stop**, show the user the criteria and the reasons, and wait. Run `sev contract --approve --yes` only after they explicitly approve. If the contract has to change later, ask again.
 2. Where practical, write a failing test or reproduction first and record it: `sev record-red --cmd "<command>"`.
 3. Implement the minimum that satisfies the criteria. Keep unrelated refactors out.
 4. For isolated headless execution (background, batch, or another model), use `sev run "<task>"`, adding `--worktree` to keep the current checkout untouched.
@@ -44,14 +47,15 @@ Run `sev verify`. Flags, chosen as needed:
 - `--base <ref>`: only to override the base recorded by `sev start`.
 - `--preview-url <url>` and `--screenshot <path>` (repeatable): when the change has a UI or preview to evidence.
 - `--json`: when you need the receipt as JSON.
+- `--confirm <id>`: only after the user checked that manual criterion.
 - `--ack-high-risk`: only after the user explicitly approved that specific change.
 
 | Exit | Meaning | What you do |
 | --- | --- | --- |
 | 0 | Passed | Continue to review. |
-| 1 | A verify command failed | Read the captured output, fix the cause, rerun `verify`. |
+| 1 | A verify command failed or a criterion is not met | Read the captured output, fix the cause, rerun `verify`. |
 | 2 | Guard violation (protected path, test deleted/skipped/weakened, missing red proof) | Undo the violation, rerun `verify`. |
-| 3 | High-risk change | **Stop.** Show the user a short brief (what changed, why it is high risk, receipt) and wait for explicit approval. Never self-approve. |
+| 3 | High-risk change, contract waiting for approval, or manual criterion to confirm | **Stop.** Show the user a short brief (what changed, why it is high risk, receipt) and wait for explicit approval. Never self-approve. |
 | 4 | Usage or environment error | Fix the invocation or environment (for example, not a git repository), rerun. |
 
 Stop after 3 failed fix cycles and report the failing output and the receipt instead of looping.
@@ -70,6 +74,7 @@ Only after `verify` exits 0. The reviewer must not be the context that wrote the
 Run `sev pr-summary` to render the evidence. If the user asked for a pull request, `sev open-pr` (or `run --open-pr`) pushes the branch and opens a draft PR with that body. `sev stats` summarizes past runs. Give the user a concise summary:
 
 - what changed, and the branch or worktree;
+- each acceptance criterion, with its result and evidence;
 - receipt status and exit code, verify commands and their results;
 - risk level, and whether a high-risk change was approved by the user;
 - review outcome, including any specialist reviewers;

@@ -14,7 +14,7 @@ Do not rely on the implementer's explanation of why the code is correct.
 
 Try to break the change. Check:
 
-1. **Spec compliance.** Is every acceptance criterion implemented and covered by a check that would fail without the change?
+1. **Spec compliance.** Is every acceptance criterion implemented and covered by a check that would fail without the change? When the receipt has a `contract`, open the evidence of each criterion: a trivial, hard-coded, or unrelated check is a critical issue.
 2. **Edge cases.** Empty input, boundaries, invalid input, concurrency, error paths, and partial failure.
 3. **Regressions.** Callers of changed behavior, public contracts, and previously passing tests.
 4. **Evidence integrity.** Receipt status is `passed`, the diff hash matches the current diff, and no test was deleted, skipped, or weakened.

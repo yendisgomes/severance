@@ -3,7 +3,7 @@ export const CLI_NAME = "sev";
 export function schema(): unknown {
   return {
     name: CLI_NAME,
-    version: "0.5.2",
+    version: "0.6.0",
     product: "Severance",
     usage: "sev <command> [flags]",
     aliases: ["severance"],
@@ -46,11 +46,24 @@ export function schema(): unknown {
         description:
           "Record the current commit as the base of a task (git ref refs/worktree/sev-base, private to the worktree and never pushed). verify without --base then covers everything since it, including commits. An existing base is kept, so running start again cannot hide earlier commits.",
         flags: {
-          "--reset": "Move the base to the current HEAD. Only when a new task begins and the previous one was delivered.",
+          "--reset": "Move the base to the current HEAD and drop the previous acceptance contract. Only when a new task begins and the previous one was delivered.",
           "--json": "Print { base, status, commitsSince } as JSON.",
           "--cwd <dir>": "Directory inside the repository. Default: current directory.",
         },
         exitCodes: { "0": "base recorded, kept, or reset", "4": "usage or environment error" },
+      },
+      contract: {
+        description:
+          "Show, lock, or approve the acceptance contract in .workflow/acceptance.json. The locked copy lives in git (refs/worktree/sev-contract), so later edits to the file are detected. Locking runs each evidence command once: evidence that already passes, unless marked regression, does not prove the change and needs human approval.",
+        flags: {
+          "--lock": "Freeze the contract. Do it before implementing.",
+          "--approve": "A person approves (and locks) the contract. Asks for confirmation in a terminal.",
+          "--yes": "With --approve: skip the question. Only after the person explicitly approved this contract.",
+          "--json": "Print the locked contract and approvalReasons as JSON.",
+          "--cwd <dir>": "Directory inside the repository. Default: current directory.",
+        },
+        file: '{ "task": string, "risk": "low"|"medium"|"high", "criteria": [{ "id": string, "statement": string, "command": string (exits 0 only when it holds) OR "manual": string (what a person checks), "regression"?: boolean (already passes today) }] }',
+        exitCodes: { "0": "locked, no approval pending", "3": "waiting for human approval", "4": "usage error, invalid contract, or nothing locked" },
       },
       "record-red": {
         description: "Run a test or reproduction command and record .workflow/red-proof.json only if it fails (non-zero exit).",
@@ -70,6 +83,7 @@ export function schema(): unknown {
           "--ack-high-risk": "Accept a high-risk change. Only after explicit human approval.",
           "--preview-url <url>": "Record a preview/staging URL as visual evidence.",
           "--screenshot <path>": "Record a screenshot file (repeatable). Missing file -> exit 4.",
+          "--confirm <id>": "Confirm a manual acceptance criterion (repeatable). Only after a person checked it.",
           "--cwd <dir>": "Directory inside the repository. Default: current directory.",
         },
         checks: [
@@ -80,6 +94,7 @@ export function schema(): unknown {
           "requireRedProof: when true, a recorded red proof must exist and its command must pass now -> otherwise exit 2",
           "risk: high if a changed path matches highRiskPatterns, or an existing package.json script is changed, removed, or given a new pre/post hook; medium if manifests/CI change or >= 10 files; else low",
           "verifyCommands run sequentially from the repository root",
+          "acceptance contract, when locked: every criterion's command must exit 0 -> otherwise exit 1; edited or never locked -> exit 2; approval or manual confirmation pending -> exit 3",
           "ignored noise: .workflow/last-receipt.json, red-proof.json, run-report.*, worktrees/, prompts/",
         ],
         precedence: "guard violation (2) > command failure (1) > unacknowledged high risk (3) > passed (0)",
@@ -220,6 +235,7 @@ export function schema(): unknown {
         forbidTestWeakening: "boolean (default true)",
         maxFixCycles: "integer (default 3): adversarial review circuit breaker and default run --max-cycles",
         requireRedProof: "boolean (default false): verify exits 2 without a recorded red proof that passes now",
+        acceptance: "{ required?: boolean (default false: verify fails without a locked contract), approvalMinRisk?: low|medium|high|never (default medium: lowest risk at which a person must approve the contract) }",
         visualEvidence: "{ enabled: boolean, previewUrl?: string, screenshots?: string[] }",
         runner: "{ adapter: string, adapterCmd?: string, useWorktree: boolean, timeoutMs: number, implement?: PhaseRouting, review?: PhaseRouting, reviewPanel?: PanelMember[], reviewPanelMinRisk?: low|medium|high (default low), architect?: PhaseRouting, autoSpecialists?: boolean (default true when reviewPanel is configured, else false) }",
         execution: "{ defaultAdapter?: claude|codex|cursor|opencode|custom, defaultWorktree?: boolean (default false), planMode?: never|auto|always (default auto), autoSpecialists?: boolean }",

@@ -1,3 +1,4 @@
+import { clearContract } from "./contract.js";
 import { findRepoRoot, git, pinBase, readRecordedBase, RECORDED_BASE_REF } from "./git.js";
 
 export interface StartResult {
@@ -19,6 +20,7 @@ export function start(cwd: string, reset = false): StartResult {
   git(root, ["hash-object", "-w", "-t", "tree", "/dev/null"]);
   const base = pinBase(root);
   git(root, ["update-ref", RECORDED_BASE_REF, base]);
+  if (reset) clearContract(root); // the contract belongs to the previous task
   return { base, status: existing === null ? "recorded" : "reset", commitsSince: 0 };
 }
 

@@ -43,6 +43,16 @@ export function buildPrSummary(receipt: Receipt, report: RunReport | null): stri
   }
   lines.push(`**Diff hash:** \`${receipt.diffHash ?? receipt.diffSha256}\``, "");
 
+  if (receipt.contract) {
+    const ct = receipt.contract;
+    const approval = ct.approved ? "approved by a human" : ct.approvalReasons.length > 0 ? "**waiting for human approval**" : "approval not required";
+    const label = { proven: "✅ proven", failed: "❌ failed", confirmed: "✅ confirmed by a person", needs_confirmation: "⏳ needs confirmation" };
+    lines.push("### Acceptance contract", "", `${ct.task} — estimated risk ${ct.risk}, ${approval}`, "");
+    lines.push("| Criterion | Result | Evidence | Before the change |", "| --- | --- | --- | --- |");
+    for (const c of ct.criteria) lines.push(`| ${cell(c.statement)} | ${label[c.status]} | ${c.command ? `\`${cell(c.command)}\`` : cell(c.manual ?? "")} | ${c.baseline ?? ""} |`);
+    lines.push("");
+  }
+
   lines.push("### Verify commands", "", "| Command | Exit | Duration |", "| --- | --- | --- |");
   if (receipt.commands.length === 0) lines.push("| (none) | | |");
   for (const c of receipt.commands) lines.push(`| \`${cell(c.command)}\` | ${c.exitCode ?? "null"} | ${c.durationMs} ms |`);

@@ -26,7 +26,7 @@ Classify the task before editing. When unsure, pick the higher tier.
 | 0 | Passed | Continue, or report done with the receipt status. |
 | 1 | A verify command failed | Read the captured output, fix the cause, rerun. |
 | 2 | Contract guard violation | Undo the protected-path edit or the test deletion/weakening; record a red proof if required. |
-| 3 | High-risk change | Escalate once; never self-approve with `--ack-high-risk`. |
+| 3 | Human decision pending | Escalate once; never self-approve (`--ack-high-risk`, `contract --approve`, `--confirm`). |
 
 Run `sev start` before the first edit so `sev verify` also covers commits. Never `--reset` it mid-task.
 
@@ -37,7 +37,7 @@ Run `sev start` before the first edit so `sev verify` also covers commits. Never
    Quote the receipt status in the final report. Never claim success from memory or intent.
 3. Do not edit, delete, skip, or weaken tests to make verification pass. Do not remove assertions.
 4. Do not modify protected paths listed in `workflow.config.json`.
-5. Do not pass `--ack-high-risk` unless a human approved that specific change.
+5. Do not acknowledge, approve, or confirm on a human's behalf without their explicit approval.
 6. Ask a human only for irreversible ambiguity or a high-risk escalation.
    Otherwise decide, record the assumption, and continue.
 7. If verification still fails after `maxFixCycles`, stop and report the failing command

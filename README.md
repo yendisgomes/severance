@@ -73,8 +73,9 @@ sev init [--targets cursor,claude,codex,devin,opencode] [--ci] [--force] [--isol
 sev install [--global] [--targets claude,cursor,codex] [--force] [--home <dir>] [--json]
 sev install --global (--status | --uninstall) [--targets claude,cursor,codex] [--home <dir>] [--json]
 sev start [--reset] [--json]
+sev contract [--lock | --approve [--yes]] [--json]
 sev record-red --cmd "<test-or-repro-command>" [--json]
-sev verify [--base <ref>] [--json] [--ack-high-risk] [--preview-url <url>] [--screenshot <path>]...
+sev verify [--base <ref>] [--json] [--ack-high-risk] [--preview-url <url>] [--screenshot <path>]... [--confirm <id>]...
 sev run ["<goal>" | --task "<goal>"] [--adapter claude|codex|cursor|opencode|custom] [--adapter-cmd "<cmd>"]
                    [--implement-adapter <name>] [--implement-model <model>] [--implement-cmd <cmd>]
                    [--review-adapter <name>] [--review-model <model>] [--review-cmd <cmd>]
@@ -109,6 +110,32 @@ Inspects the working tree: the diff against `--base`, the base recorded by `sev 
 5. Runs `verifyCommands` in order.
 6. Records visual evidence (preview URL and screenshots with sha256 and size). A missing `--screenshot` exits **4**.
 7. Writes `.workflow/last-receipt.json`, including `redToGreen` and `visualEvidence`.
+
+### contract
+
+Passing tests show that the code works, not that the request was met. The acceptance contract closes that gap: it states when the task is done, criterion by criterion, with the evidence for each. `sev plan` and planned runs write it; otherwise write `.workflow/acceptance.json` yourself:
+
+```json
+{
+  "task": "Reject division by zero",
+  "risk": "low",
+  "criteria": [
+    { "id": "error", "statement": "Dividing by zero throws a clear error", "command": "node --test tests/divide-zero.test.js" },
+    { "id": "existing", "statement": "Other divisions keep working", "command": "node --test tests/divide.test.js", "regression": true },
+    { "id": "message", "statement": "The message is easy to understand", "manual": "Read the error message" }
+  ]
+}
+```
+
+1. **Lock it before implementing** with `sev contract --lock`. Each command runs once. Evidence that already passes proves nothing about the change, so it needs your approval unless it is marked `regression`.
+2. **Approve it** with `sev contract --approve` when the estimated risk is medium or higher, the evidence is weak, or the contract changed after the lock. `sev run` stops before implementing until you do, then continues with `sev run --resume`. Small tasks are not interrupted.
+3. **`verify` checks every criterion** and reports it as proven, failed, or waiting for confirmation in the receipt and in `pr-summary`. The estimate is checked again against the real change: a "low" task that turns out to be medium risk needs approval. Manual criteria need `sev verify --confirm <id>`.
+
+The locked copy is stored in git, outside the working tree, and `sev run` keeps its own copy, so editing the file does not change what is checked. In planned runs the contract is evaluated on the last slice.
+
+Limits: the contract is local and is not evaluated in CI, although `pr-summary` includes it. The implementer can read the evidence commands and usually writes the tests they run, so the reviewer is asked to reject checks that do not prove their statement. `--yes` and `--confirm` trust the caller, like `--ack-high-risk`.
+
+Configure it with `"acceptance": { "required": false, "approvalMinRisk": "medium" }`. `required` makes `verify` fail without a contract; `approvalMinRisk` accepts `low` (always ask), `medium`, `high`, or `never`.
 
 ### record-red
 
@@ -308,9 +335,9 @@ Custom specialists join the review during `run` whenever a changed file matches 
 | Code | Meaning |
 | --- | --- |
 | 0 | passed |
-| 1 | a verify command failed, `record-red` was not red, or `run` tripped the circuit breaker |
+| 1 | a verify command failed, an acceptance criterion is not met, `record-red` was not red, or `run` tripped the circuit breaker |
 | 2 | contract guard violation, or `ci-check` found a missing, failed, or stale receipt |
-| 3 | high-risk change requiring human approval (unless `--ack-high-risk`) |
+| 3 | a human decision is pending: high-risk change (`--ack-high-risk`), contract approval (`contract --approve`), or manual criterion (`--confirm`) |
 | 4 | usage or environment error |
 
 When several verify outcomes apply: guard violation (2) > command failure (1) > unacknowledged high risk (3) > passed (0).
