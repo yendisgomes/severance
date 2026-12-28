@@ -233,7 +233,9 @@ Every reviewer's role, adapter, model, approval, critical issues, and `nonBlocki
 
 `ci-check` exits 0 only if the receipt exists, has `status: "passed"`, and its diff hash equals the current diff hash (against `--base`, the `sev start` base the receipt used, or `HEAD`). Missing, failed, or stale receipts exit 2.
 
-The GitHub Action template runs `verify` on the PR diff and, when a receipt is committed, `ci-check --base origin/${{ github.base_ref }}`.
+The GitHub Action template runs `verify` on the PR diff and, when a receipt is committed, `ci-check --base origin/<base branch>`. It needs the `severance` package on npm.
+
+A high-risk PR fails with exit 3 until a maintainer adds the label `sev:high-risk-approved`. The approval covers only the run that the label triggers: after another push, remove the label and add it again. Anyone who can label PRs can approve, so do not give agents that permission. The check blocks merges only if branch protection or a ruleset requires it.
 
 ## Wave 2: delivery, observability, scale, and extensibility
 
@@ -319,7 +321,7 @@ When several verify outcomes apply: guard violation (2) > command failure (1) > 
 {
   "verifyCommands": ["npm test"],
   "protectedPaths": [".env", ".env.*", "**/.env", "**/.env.*", "secrets/**", "**/secrets/**"],
-  "highRiskPatterns": ["migrations/**", "**/migrations/**", "auth/**", "**/auth/**", "**/*auth*", "**/schema.prisma", "**/*.sql"],
+  "highRiskPatterns": ["migrations/**", "**/migrations/**", "auth/**", "**/auth/**", "**/*auth*", "**/schema.prisma", "**/*.sql", ".github/workflows/**"],
   "forbidTestDeletion": true,
   "forbidTestWeakening": true,
   "maxFixCycles": 3,

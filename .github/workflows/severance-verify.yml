@@ -1,0 +1,55 @@
+name: sev verify
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BASE_REF: ${{ github.base_ref }}
+      # Human approval of a high-risk change: a maintainer adds this label. It counts only for the
+      # run the label triggers, so any later push needs a new approval (remove and re-add it).
+      ACK: ${{ github.event.action == 'labeled' && github.event.label.name == 'sev:high-risk-approved' }}
+    steps:
+      # The verifier is built from the base branch, so a PR cannot weaken the gate that judges it.
+      - name: Check out the trusted verifier
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref || github.sha }}
+          path: trusted
+          persist-credentials: false
+
+      - name: Check out the change
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          path: change
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build the trusted verifier
+        working-directory: trusted
+        run: npm ci && npm run build
+
+      - name: Install the change's dependencies
+        working-directory: change
+        run: npm ci --ignore-scripts
+
+      - name: Run sev verify
+        working-directory: change
+        run: |
+          args=()
+          if [ -n "$BASE_REF" ]; then args+=(--base "origin/$BASE_REF"); fi
+          if [ "$ACK" = "true" ]; then args+=(--ack-high-risk); fi
+          node ../trusted/dist/cli.js verify "${args[@]}"

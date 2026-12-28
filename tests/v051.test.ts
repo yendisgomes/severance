@@ -730,3 +730,20 @@ test("start: the base is per worktree, works without commits, and verify says wh
     cleanup(wt, dir, empty);
   }
 });
+
+test("CI workflows are high risk and never interpolate event data into shell scripts", () => {
+  const dir = repo(PASS);
+  try {
+    write(dir, ".github/workflows/ci.yml", "on: push\n");
+    const res = cli(dir, ["verify", "--json"]);
+    assert.equal(res.code, 3, res.stdout + res.stderr);
+    assert.match(JSON.parse(res.stdout).riskReasons.join("\n"), /\.github\/workflows/);
+    for (const file of ["templates/ci/severance-verify.yml", ".github/workflows/severance-verify.yml"]) {
+      const steps = readFileSync(path.join(ROOT, file), "utf8").split("    steps:\n")[1]!;
+      for (const block of steps.split(/^ {6}- /m)) assert.doesNotMatch(block.split(/\brun:/)[1] ?? "", /\$\{\{/, file);
+      assert.match(steps, /--ack-high-risk/);
+    }
+  } finally {
+    cleanup(dir);
+  }
+});

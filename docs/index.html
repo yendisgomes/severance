@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Severance (sev) v0.5.1 — Documentação</title>
+<title>Severance (sev) v0.5.2 — Documentação</title>
 <meta name="description" content="Separating who builds from who verifies. Documentação do Severance, fluxo autônomo para agentes de código com gates determinísticos e revisão em contexto limpo.">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#09090b">
@@ -17,7 +17,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <header class="topbar">
 <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-<a class="brand" href="#visao-geral"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor" class="logo-bg"/><path d="M9 10h10M9 16h6M9 22h10" stroke="white" stroke-width="2.4" stroke-linecap="round"/><path d="M22 9v14" stroke="#a5f3d0" stroke-width="2.4" stroke-linecap="round"/></svg><span>Severance</span><span class="version">v0.5.1</span></a>
+<a class="brand" href="#visao-geral"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor" class="logo-bg"/><path d="M9 10h10M9 16h6M9 22h10" stroke="white" stroke-width="2.4" stroke-linecap="round"/><path d="M22 9v14" stroke="#a5f3d0" stroke-width="2.4" stroke-linecap="round"/></svg><span>Severance</span><span class="version">v0.5.2</span></a>
 <div class="top-actions">
 <button type="button" class="search-trigger" id="search-open" aria-label="Buscar na documentação"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Buscar comandos, flags…</span><kbd id="search-kbd">Ctrl K</kbd></button>
 <a class="top-link" href="https://github.com/yendisgomes/severance" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -36,7 +36,7 @@
 <section class="doc-section" id="visao-geral" data-title="Visão geral">
 
 <div class="hero">
-  <div class="eyebrow"><span class="pulse"></span> Severance v0.5.1 <span class="sep">/</span> Documentação</div>
+  <div class="eyebrow"><span class="pulse"></span> Severance v0.5.2 <span class="sep">/</span> Documentação</div>
   <h1>Separating who builds<br><span>from who verifies.</span></h1>
   <p class="hero-lead">Um fluxo autônomo para agentes de código, independente de CLI. Um agente constrói, uma CLI executa verificações determinísticas e outro processo revisa a mudança em um contexto limpo.</p>
   <div class="hero-actions">
@@ -97,7 +97,7 @@
 <p>O Severance combina um contrato curto, skills carregadas sob demanda e uma CLI que julga o diff fora do modelo. Quando você inicializa um projeto completo, <code>AGENTS.md</code> define os níveis de tarefa e as regras, e <code>.workflow/skills/</code> contém as instruções de cada fase. No modo global, a skill <code>severance</code> cumpre o papel de orquestração sem alterar esses arquivos.</p>
 
 <figure class="diagram" aria-labelledby="arch-caption">
-<div class="diagram-top"><span>Fluxo de execução de <code>sev run</code></span><span class="badge">v0.5.1</span></div>
+<div class="diagram-top"><span>Fluxo de execução de <code>sev run</code></span><span class="badge">v0.5.2</span></div>
 <ol class="flow">
 <li class="node"><span class="node-num">01</span><strong>Triagem</strong><p>Decide se a tarefa precisa de planejamento.</p><code>execution.planMode</code></li>
 <li class="node"><span class="node-num">02</span><strong>Architect</strong><p>Opcional. Divide o trabalho em slices ordenados.</p><code>plan.json</code></li>
@@ -132,7 +132,7 @@
 <p>Uma aprovação com problemas críticos conta como rejeição, assim como uma saída que não contém um veredito válido. Se o revisor aprovar mas o diff tiver mudado durante a revisão, o Severance verifica novamente. Após o limite de ciclos (padrão <code>maxFixCycles: 3</code>), a execução termina com <code>circuit_breaker_tripped</code> e exit 1.</p>
 <p>Por padrão, <code>sev run</code> trabalha no checkout atual. Com <code>--worktree</code>, ele cria <code>.workflow/worktrees/&lt;run-id&gt;</code> na branch <code>sev/&lt;slug&gt;-&lt;short-id&gt;</code> e copia o relatório e o recibo de volta para o checkout principal.</p>
 <h2 id="simulador">Simulador interativo de fluxo<a class="anchor" href="#simulador" aria-label="Link para esta seção">#</a></h2>
-<p>Escolha um cenário e avance pelas etapas. Os comandos, caminhos e códigos de saída correspondem à v0.5.1; o conteúdo das tarefas e dos vereditos é ilustrativo.</p>
+<p>Escolha um cenário e avance pelas etapas. Os comandos, caminhos e códigos de saída correspondem à v0.5.2; o conteúdo das tarefas e dos vereditos é ilustrativo.</p>
 
 <div class="simulator" id="sim">
 <div class="sim-head">
@@ -363,7 +363,8 @@
     <span class="tok-s">&quot;**/auth/**&quot;</span>,
     <span class="tok-s">&quot;**/*auth*&quot;</span>,
     <span class="tok-s">&quot;**/schema.prisma&quot;</span>,
-    <span class="tok-s">&quot;**/*.sql&quot;</span>
+    <span class="tok-s">&quot;**/*.sql&quot;</span>,
+    <span class="tok-s">&quot;.github/workflows/**&quot;</span>
   ],
   <span class="tok-key">&quot;forbidTestDeletion&quot;</span>: <span class="tok-n">true</span>,
   <span class="tok-key">&quot;forbidTestWeakening&quot;</span>: <span class="tok-n">true</span>,
@@ -390,7 +391,7 @@
 <div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Campo</th><th scope="col">Padrão</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>verifyCommands</code></td><td>Detectado ou <code>[&quot;npm test&quot;]</code></td><td>Comandos executados sequencialmente. Qualquer saída diferente de zero reprova a verificação.</td></tr><tr><td><code>maxFixCycles</code></td><td><code>3</code></td><td>Inteiro positivo; limite padrão de ciclos de <code>sev run</code>.</td></tr><tr><td><code>visualEvidence</code></td><td><code>{ &quot;enabled&quot;: false }</code></td><td><code>enabled</code>, <code>previewUrl</code> e <code>screenshots</code>. Evidências passadas pela CLI são registradas independentemente dessa opção.</td></tr><tr><td><code>execution.defaultAdapter</code></td><td>Não definido</td><td>Adaptador padrão; tem precedência sobre <code>runner.adapter</code>.</td></tr><tr><td><code>execution.defaultWorktree</code></td><td><code>false</code></td><td>Usa worktree quando nenhuma flag de worktree é passada. Substitui <code>runner.useWorktree</code>.</td></tr><tr><td><code>execution.planMode</code></td><td><code>&quot;auto&quot;</code></td><td><code>never</code>: planeja só com <code>--plan</code>. <code>auto</code>: planeja tarefas complexas. <code>always</code>: planeja sempre.</td></tr><tr><td><code>runner.adapter</code></td><td><code>&quot;claude&quot;</code></td><td>Adaptador global.</td></tr><tr><td><code>runner.adapterCmd</code></td><td>Não definido</td><td>Comando do adaptador personalizado.</td></tr><tr><td><code>runner.useWorktree</code></td><td><code>false</code></td><td>Ativa worktree por padrão.</td></tr><tr><td><code>runner.timeoutMs</code></td><td><code>1800000</code></td><td>Tempo limite de cada chamada de adaptador, em milissegundos (30 minutos).</td></tr></tbody></table></div>
 <p>Nos padrões de caminho, <code>**</code> atravessa diretórios, <code>*</code> fica dentro de um segmento e <code>?</code> corresponde a um caractere.</p>
 <h2 id="config-phases">phases e painel de revisão<a class="anchor" href="#config-phases" aria-label="Link para esta seção">#</a></h2>
-<p><code>phases</code> aceita apenas <code>architect</code> na v0.5.1. Implementação e revisão são configuradas em <code>runner.implement</code> e <code>runner.review</code>. Veja a <a href="#roteamento">precedência completa do roteamento</a>.</p>
+<p><code>phases</code> aceita apenas <code>architect</code> na v0.5.2. Implementação e revisão são configuradas em <code>runner.implement</code> e <code>runner.review</code>. Veja a <a href="#roteamento">precedência completa do roteamento</a>.</p>
 <div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>workflow.config.json</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-json">{
   <span class="tok-key">&quot;phases&quot;</span>: {
     <span class="tok-key">&quot;architect&quot;</span>: {
@@ -424,8 +425,8 @@
 }</code></pre></div>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Campo</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>phases.architect</code>, <code>runner.architect</code></td><td>Roteamento do arquiteto. <code>phases.architect</code> tem prioridade.</td></tr><tr><td><code>runner.implement</code>, <code>runner.review</code></td><td><code>adapter</code>, <code>model</code>, <code>adapterCmd</code>, <code>extraArgs</code>.</td></tr><tr><td><code>runner.reviewPanel</code></td><td>Lista de revisores; cada um exige <code>adapter</code>. O <code>label</code> padrão é <code>reviewer-&lt;n&gt;</code> e o <code>role</code> padrão é <code>general</code>.</td></tr><tr><td><code>runner.reviewPanelMinRisk</code></td><td><code>low</code>, <code>medium</code> ou <code>high</code>. Padrão: <code>low</code>.</td></tr><tr><td><code>runner.autoSpecialists</code>, <code>execution.autoSpecialists</code></td><td>Ativa especialistas automáticos. <code>runner.autoSpecialists</code> tem prioridade.</td></tr></tbody></table></div>
 <h2 id="config-guards">Guards integrados<a class="anchor" href="#config-guards" aria-label="Link para esta seção">#</a></h2>
-<p>Na v0.5.1 não existe uma chave de configuração chamada <code>guards</code>. Os guards integrados são campos de primeiro nível; <code>guards</code> é o nome do bloco de resultados no recibo.</p>
-<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Campo</th><th scope="col">Padrão</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>protectedPaths</code></td><td><code>[&quot;.env&quot;, &quot;.env.*&quot;, &quot;**/.env&quot;, &quot;**/.env.*&quot;, &quot;secrets/**&quot;, &quot;**/secrets/**&quot;]</code></td><td>Caminhos que o agente não pode alterar.</td></tr><tr><td><code>highRiskPatterns</code></td><td><code>[&quot;migrations/**&quot;, &quot;**/migrations/**&quot;, &quot;auth/**&quot;, &quot;**/auth/**&quot;, &quot;**/*auth*&quot;, &quot;**/schema.prisma&quot;, &quot;**/*.sql&quot;]</code></td><td>Caminhos classificados como alto risco.</td></tr><tr><td><code>forbidTestDeletion</code></td><td><code>true</code></td><td>Bloqueia exclusão de arquivos de teste.</td></tr><tr><td><code>forbidTestWeakening</code></td><td><code>true</code></td><td>Bloqueia testes desativados, focados ou com menos asserções.</td></tr><tr><td><code>requireRedProof</code></td><td><code>false</code></td><td>Exige uma prova vermelha registrada cujo comando passe na verificação atual.</td></tr></tbody></table></div>
+<p>Na v0.5.2 não existe uma chave de configuração chamada <code>guards</code>. Os guards integrados são campos de primeiro nível; <code>guards</code> é o nome do bloco de resultados no recibo.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Campo</th><th scope="col">Padrão</th><th scope="col">Descrição</th></tr></thead><tbody><tr><td><code>protectedPaths</code></td><td><code>[&quot;.env&quot;, &quot;.env.*&quot;, &quot;**/.env&quot;, &quot;**/.env.*&quot;, &quot;secrets/**&quot;, &quot;**/secrets/**&quot;]</code></td><td>Caminhos que o agente não pode alterar.</td></tr><tr><td><code>highRiskPatterns</code></td><td><code>[&quot;migrations/**&quot;, &quot;**/migrations/**&quot;, &quot;auth/**&quot;, &quot;**/auth/**&quot;, &quot;**/*auth*&quot;, &quot;**/schema.prisma&quot;, &quot;**/*.sql&quot;, &quot;.github/workflows/**&quot;]</code></td><td>Caminhos classificados como alto risco.</td></tr><tr><td><code>forbidTestDeletion</code></td><td><code>true</code></td><td>Bloqueia exclusão de arquivos de teste.</td></tr><tr><td><code>forbidTestWeakening</code></td><td><code>true</code></td><td>Bloqueia testes desativados, focados ou com menos asserções.</td></tr><tr><td><code>requireRedProof</code></td><td><code>false</code></td><td>Exige uma prova vermelha registrada cujo comando passe na verificação atual.</td></tr></tbody></table></div>
 <h2 id="config-extensoes">customGuards e customSpecialists<a class="anchor" href="#config-extensoes" aria-label="Link para esta seção">#</a></h2>
 <div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>workflow.config.json</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-json">{
   <span class="tok-key">&quot;customGuards&quot;</span>: [
@@ -534,7 +535,7 @@
 <div class="table-wrap" tabindex="0" role="region" aria-label="Tabela"><table><thead><tr><th scope="col">Arquivo</th><th scope="col">Linhas</th><th scope="col">Caracteres</th><th scope="col">Tokens estimados</th></tr></thead><tbody><tr><td><code>AGENTS.md</code></td><td>47</td><td>2598</td><td>650</td></tr><tr><td><code>.workflow/skills/implement/SKILL.md</code></td><td>18</td><td>1643</td><td>411</td></tr><tr><td><code>.workflow/skills/adversarial-review/SKILL.md</code></td><td>30</td><td>1700</td><td>425</td></tr><tr><td><code>.workflow/skills/risk-escalation/SKILL.md</code></td><td>29</td><td>1336</td><td>334</td></tr></tbody></table></div>
 <p>Os tokens são estimados como o número de caracteres dividido por 4, arredondado para cima.</p>
 <h2 id="desenvolvimento">Reproduzir testes e benchmark<a class="anchor" href="#desenvolvimento" aria-label="Link para esta seção">#</a></h2>
-<p>A suíte da v0.5.1 tem 71 testes, distribuídos em <code>tests/cli.test.ts</code>, <code>tests/v1.test.ts</code>, <code>tests/wave1.test.ts</code>, <code>tests/install.test.ts</code>, <code>tests/wave2.test.ts</code> e <code>tests/v051.test.ts</code>.</p>
+<p>A suíte da v0.5.2 tem 86 testes, distribuídos em <code>tests/cli.test.ts</code>, <code>tests/v1.test.ts</code>, <code>tests/wave1.test.ts</code>, <code>tests/install.test.ts</code>, <code>tests/wave2.test.ts</code> e <code>tests/v051.test.ts</code>.</p>
 <div class="codeblock"><div class="code-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Terminal</span><button type="button" class="copy" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span>Copiar</span></button></div><pre tabindex="0"><code class="language-bash"><span class="tok-k">npm</span> install
 <span class="tok-k">npm</span> run build
 <span class="tok-k">npm</span> test
@@ -545,7 +546,7 @@
 <h2 id="comparativo-escolha">Quando escolher cada um<a class="anchor" href="#comparativo-escolha" aria-label="Link para esta seção">#</a></h2>
 <ul><li><strong>Severance:</strong> quando você quer comprovação mecânica independente do modelo, recibos verificáveis no CI e liberdade para combinar CLIs diferentes em cada fase.</li><li><strong>pstack:</strong> quando você trabalha principalmente no Cursor e quer playbooks e paralelismo com modelos definidos por papel.</li><li><strong>Superpowers:</strong> quando prefere uma metodologia guiada, com discussão do design e aprovação antes de implementar.</li><li><strong>Matt Pocock:</strong> quando quer adotar práticas isoladas, como alinhamento de requisitos, modelagem de domínio e TDD, mantendo controle direto sobre o fluxo.</li></ul>
 <p>Essas abordagens podem coexistir: <code>sev verify</code> verifica o diff atual independentemente de qual agente ou conjunto de skills produziu a mudança.</p></section>
-<footer class="footer"><span>Severance (sev) v0.5.1 — Separating who builds from who verifies.</span><a href="#visao-geral">Voltar ao topo ↑</a></footer>
+<footer class="footer"><span>Severance (sev) v0.5.2 — Separating who builds from who verifies.</span><a href="#visao-geral">Voltar ao topo ↑</a></footer>
 </main>
 <aside class="toc" aria-label="Nesta seção"><div class="toc-title">Nesta seção</div><nav id="toc-links"></nav></aside>
 </div>
