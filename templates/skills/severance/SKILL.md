@@ -10,7 +10,7 @@ The user states a request in natural language. You drive it to a verified delive
 ## Ground rules
 
 - **Zero coupling.** Never create or edit the repository's `CLAUDE.md`, `AGENTS.md`, or `.cursor/rules` to use this workflow. Do not require `sev init`: without `workflow.config.json`, `sev verify` infers the verify commands from the stack (receipt `configSource: "inferred"`).
-- If `sev` is not on PATH, use `npx severance` or `node <path-to-severance>/dist/cli.js` (`severance` is the full alias of `sev`). `sev schema` prints the full contract.
+- If `sev` is not on PATH, use `npx github:yendisgomes/severance` or `node <path-to-severance>/dist/cli.js` (`severance` is the full alias of `sev`). `sev schema` prints the full contract.
 - Work on a branch (for example `git switch -c agent/<slug>`) or a worktree, never directly on the default branch.
 - Once on that branch or worktree and before any edit, run `sev start`. It records the starting commit so `sev verify` also checks what you commit. If it reports a base kept from an earlier, already delivered task, run `sev start --reset`; never reset in the middle of a task.
 - Never delete, skip, or weaken tests, edit protected paths, or change workflow files to make verification pass.

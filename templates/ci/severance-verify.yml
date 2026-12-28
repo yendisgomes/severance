@@ -13,6 +13,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     env:
+      # Severance runs from GitHub, pinned to a commit so the gate changes only when you update it.
+      SEV: github:yendisgomes/severance#0d1b9247f4e49bdb79575a80e118dd6460d0e34f
       BASE_REF: ${{ github.base_ref }}
       # Human approval of a high-risk change: a maintainer adds this label. It counts only for the
       # run the label triggers, so any later push needs a new approval (remove and re-add it).
@@ -37,7 +39,7 @@ jobs:
           args=()
           if [ -n "$BASE_REF" ]; then args+=(--base "origin/$BASE_REF"); fi
           if [ "$ACK" = "true" ]; then args+=(--ack-high-risk); fi
-          npx --yes severance verify "${args[@]}"
+          npx --yes "$SEV" verify "${args[@]}"
 
       # If the agent committed .workflow/last-receipt.json, confirm it says "passed"
       # and still matches the code in this checkout (fails if code changed after verify).
@@ -45,9 +47,9 @@ jobs:
         run: |
           if [ -f .workflow/last-receipt.json ]; then
             if [ -n "$BASE_REF" ]; then
-              npx --yes severance ci-check --base "origin/$BASE_REF"
+              npx --yes "$SEV" ci-check --base "origin/$BASE_REF"
             else
-              npx --yes severance ci-check
+              npx --yes "$SEV" ci-check
             fi
           else
             echo "No committed receipt; the verify step above is the gate."
