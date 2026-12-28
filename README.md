@@ -72,6 +72,7 @@ Detection: Node (package manager from `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`/
 sev init [--targets cursor,claude,codex,devin,opencode] [--ci] [--force] [--isolated]
 sev install [--global] [--targets claude,cursor,codex] [--force] [--home <dir>] [--json]
 sev install --global (--status | --uninstall) [--targets claude,cursor,codex] [--home <dir>] [--json]
+sev start [--reset] [--json]
 sev record-red --cmd "<test-or-repro-command>" [--json]
 sev verify [--base <ref>] [--json] [--ack-high-risk] [--preview-url <url>] [--screenshot <path>]...
 sev run ["<goal>" | --task "<goal>"] [--adapter claude|codex|cursor|opencode|custom] [--adapter-cmd "<cmd>"]
@@ -91,14 +92,20 @@ sev schema
 
 Every command accepts `--cwd <dir>`. `schema` prints the full contract as JSON, so `AGENTS.md` can stay short.
 
+### start
+
+Run it on the task's branch or worktree, before the first edit. It records the current commit in the git ref `refs/worktree/sev-base` (private to the worktree, never pushed), and `verify` without `--base` then covers everything since that commit, including commits made along the way. Without it, `verify` diffs against `HEAD` and cannot see earlier commits; the output says so.
+
+Running `start` again keeps the existing base. Use `--reset` when a new task begins after the previous one was delivered. This guards against mistakes, not against a malicious agent, which can rewrite refs in its own checkout: the CI workflow, which diffs against the PR base, is the gate for that. `sev run` pins its own base and does not need `start`.
+
 ### verify
 
-Inspects the working tree: the diff against `HEAD` (or `--base`) plus untracked files. Workflow artifacts (`.workflow/last-receipt.json`, `red-proof.json`, `run-report.*`, `worktrees/`, `prompts/`) are never counted.
+Inspects the working tree: the diff against `--base`, the base recorded by `sev start`, or `HEAD`, in that order, plus untracked files. Workflow artifacts (`.workflow/last-receipt.json`, `red-proof.json`, `run-report.*`, `worktrees/`, `prompts/`) are never counted.
 
 1. Exit **2** if a `protectedPaths` glob changed.
 2. Exit **2** if a test file was deleted, a test diff adds `.skip`, `.only`, `xit(`, `xtest(`, or `xdescribe(`, or a modified test file drops assertions on net without adding a test case.
 3. Exit **2** if `requireRedProof` is true and there is no recorded red proof whose command passes now.
-4. Classifies risk: **high** if a changed path matches `highRiskPatterns`; **medium** if a manifest/CI file changed or at least 10 files changed; otherwise **low**.
+4. Classifies risk: **high** if a changed path matches `highRiskPatterns`, or if an existing `package.json` script is changed, removed, or given a new `pre`/`post` hook (commands like `npm test` only name a script, so editing it changes what the gate proves); **medium** if a manifest/CI file changed or at least 10 files changed; otherwise **low**.
 5. Runs `verifyCommands` in order.
 6. Records visual evidence (preview URL and screenshots with sha256 and size). A missing `--screenshot` exits **4**.
 7. Writes `.workflow/last-receipt.json`, including `redToGreen` and `visualEvidence`.
@@ -108,6 +115,8 @@ Inspects the working tree: the diff against `HEAD` (or `--base`) plus untracked 
 Runs the command and records `.workflow/red-proof.json` only if it fails. If the command exits 0, `record-red` exits 1: a red proof must fail first.
 
 ### run
+
+Before any agent starts, `run` resolves the diff base (`--base` or `HEAD`) to a commit. Every cycle is verified and reviewed against that commit, so changes the agent commits itself are still checked. Planned worktree runs advance the base only to the last verified slice checkpoint, including on `--resume`.
 
 For each cycle, up to `--max-cycles` (default `maxFixCycles`, 3):
 
@@ -222,9 +231,11 @@ Every reviewer's role, adapter, model, approval, critical issues, and `nonBlocki
 
 `pr-summary` prints a Markdown PR body: status, risk, red → green, verify command table, guard summary, adversarial review (from the run report), and visual evidence.
 
-`ci-check` exits 0 only if the receipt exists, has `status: "passed"`, and its diff hash equals the current diff hash (against `--base` or `HEAD`). Missing, failed, or stale receipts exit 2.
+`ci-check` exits 0 only if the receipt exists, has `status: "passed"`, and its diff hash equals the current diff hash (against `--base`, the `sev start` base the receipt used, or `HEAD`). Missing, failed, or stale receipts exit 2.
 
-The GitHub Action template runs `verify` on the PR diff and, when a receipt is committed, `ci-check --base origin/${{ github.base_ref }}`.
+The GitHub Action template runs `verify` on the PR diff and, when a receipt is committed, `ci-check --base origin/<base branch>`. It needs the `severance` package on npm.
+
+A high-risk PR fails with exit 3 until a maintainer adds the label `sev:high-risk-approved`. The approval covers only the run that the label triggers: after another push, remove the label and add it again. Anyone who can label PRs can approve, so do not give agents that permission. The check blocks merges only if branch protection or a ruleset requires it.
 
 ## Wave 2: delivery, observability, scale, and extensibility
 
@@ -310,7 +321,7 @@ When several verify outcomes apply: guard violation (2) > command failure (1) > 
 {
   "verifyCommands": ["npm test"],
   "protectedPaths": [".env", ".env.*", "**/.env", "**/.env.*", "secrets/**", "**/secrets/**"],
-  "highRiskPatterns": ["migrations/**", "**/migrations/**", "auth/**", "**/auth/**", "**/*auth*", "**/schema.prisma", "**/*.sql"],
+  "highRiskPatterns": ["migrations/**", "**/migrations/**", "auth/**", "**/auth/**", "**/*auth*", "**/schema.prisma", "**/*.sql", ".github/workflows/**"],
   "forbidTestDeletion": true,
   "forbidTestWeakening": true,
   "maxFixCycles": 3,

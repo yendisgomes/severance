@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { loadConfig, type WorkflowConfig } from "./config.js";
-import { collectChanges, findRepoRoot, git, headCommit, NOISE_DIRS, NOISE_FILES, withGitLock } from "./git.js";
+import { collectChanges, findRepoRoot, git, headCommit, NOISE_DIRS, NOISE_FILES, pinBase, withGitLock } from "./git.js";
 import { ensureGitignore } from "./init.js";
 import { createPlan, loadPlanFile, resolveArchitectRoute, PLAN_PATH, type Plan, type PlanSlice } from "./plan.js";
 import { executeLoop, resolveRouting, RunError, slugify, type LoopContext, type RunOptions, type RunReport, type SliceReport } from "./run.js";
@@ -59,14 +59,14 @@ function rel(from: string, to: string): string {
 }
 
 /** Create the isolated worktree for a planned run (same layout as a normal --worktree run). */
-function createWorktree(repoRoot: string, task: string, runId: string, shortId: string, base: string | undefined): { branch: string; worktreeRel: string } {
+function createWorktree(repoRoot: string, task: string, runId: string, shortId: string, base: string): { branch: string; worktreeRel: string } {
   if (headCommit(repoRoot) === null) throw new RunError("--worktree requires at least one commit");
   ensureGitignore(repoRoot);
   const branch = ` sev/${slugify(task)}-${shortId} `.trim();
   const worktreeRel = ` .workflow/worktrees/${runId} `.trim();
   const wtAbs = path.join(repoRoot, worktreeRel);
   mkdirSync(path.dirname(wtAbs), { recursive: true });
-  withGitLock(repoRoot, () => git(repoRoot, ["worktree", "add", "-q", "-b", branch, wtAbs, base ?? "HEAD"]));
+  withGitLock(repoRoot, () => git(repoRoot, ["worktree", "add", "-q", "-b", branch, wtAbs, base]));
   for (const f of ["workflow.config.json", "AGENTS.md"]) {
     const src = path.join(repoRoot, f);
     const dest = path.join(wtAbs, f);
@@ -233,6 +233,8 @@ export function runPlanned(
   let worktreeRel: string | null = null;
   let runId: string;
   let state: RunState | null = resume?.state ?? null;
+  // Pinned before the architect or any implementer runs; a resumed run keeps its original base.
+  const base = state?.base ?? pinBase(repoRoot, opts.base);
 
   if (state) {
     runId = state.runId;
@@ -278,7 +280,7 @@ export function runPlanned(
       };
     }
     if (useWorktree) {
-      const wt = createWorktree(repoRoot, opts.task, runId, shortId, opts.base);
+      const wt = createWorktree(repoRoot, opts.task, runId, shortId, base);
       branch = wt.branch;
       worktreeRel = wt.worktreeRel;
       workdir = path.join(repoRoot, worktreeRel);
@@ -321,7 +323,7 @@ export function runPlanned(
       completedSlices: [],
       failedSliceId: null,
       sliceResults: [],
-      base: opts.base ?? null,
+      base,
       startedAt,
       updatedAt: new Date().toISOString(),
     };
@@ -365,8 +367,10 @@ export function runPlanned(
       continue;
     }
     progressLine(opts, `slice ${i + 1}/${plan.slices.length} · ${slice.id} (${slice.title}) starting...`);
-    const before = headCommit(workdir);
-    const sliceBase = worktreeRel !== null && before ? before : (state.base ?? opts.base);
+    // Worktree slices diff against the last verified checkpoint, never the current HEAD: a failed
+    // slice may have left commits that --resume must not treat as already verified.
+    const lastCheckpoint = state.sliceResults.filter((r) => completed.has(r.id) && r.checkpointCommit).at(-1)?.checkpointCommit;
+    const sliceBase = worktreeRel !== null ? (lastCheckpoint ?? base) : base;
     const sections = sliceSection(plan, slice, i, progress);
     const sliceTask = `${task}\n\nSlice ${slice.id}: ${slice.goal}`;
     const report = executeLoop(
@@ -425,6 +429,7 @@ export function runPlanned(
     lastReceipt = receipt ?? lastReceipt;
 
     if (status === "passed") {
+      completed.add(slice.id);
       if (!state.completedSlices.includes(slice.id)) state.completedSlices.push(slice.id);
       saveState();
       continue;
@@ -445,7 +450,7 @@ export function runPlanned(
   }
 
   const pc: PlannedContext = { plan, planPath, reason, resumed: resume !== null, state, workdir, branch, worktreeRel, runId };
-  const agg = aggregate({ ...opts, task }, repoRoot, cfg, pc, startedAt, sliceReports, { status: finalStatus, exitCode: finalExit, reason: finalReason, receipt: lastReceipt }, cycles);
+  const agg = aggregate({ ...opts, task, base }, repoRoot, cfg, pc, startedAt, sliceReports, { status: finalStatus, exitCode: finalExit, reason: finalReason, receipt: lastReceipt }, cycles);
   finishReports(repoRoot, workdir, agg, writeReports);
   return agg;
 }

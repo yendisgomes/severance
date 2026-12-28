@@ -28,7 +28,7 @@ Classify the task before editing. When unsure, pick the higher tier.
 | 2 | Contract guard violation | Undo the protected-path edit or the test deletion/weakening; record a red proof if required. |
 | 3 | High-risk change | Escalate once; never self-approve with `--ack-high-risk`. |
 
-If the work includes commits, pass the starting ref: `sev verify --base <ref>`.
+Run `sev start` before the first edit so `sev verify` also covers commits. Never `--reset` it mid-task.
 
 ## Rules
 

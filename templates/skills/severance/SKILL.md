@@ -11,7 +11,8 @@ The user states a request in natural language. You drive it to a verified delive
 
 - **Zero coupling.** Never create or edit the repository's `CLAUDE.md`, `AGENTS.md`, or `.cursor/rules` to use this workflow. Do not require `sev init`: without `workflow.config.json`, `sev verify` infers the verify commands from the stack (receipt `configSource: "inferred"`).
 - If `sev` is not on PATH, use `npx severance` or `node <path-to-severance>/dist/cli.js` (`severance` is the full alias of `sev`). `sev schema` prints the full contract.
-- Work on a branch (for example `git switch -c agent/<slug>`) or a worktree, never directly on the default branch. Record the starting ref.
+- Work on a branch (for example `git switch -c agent/<slug>`) or a worktree, never directly on the default branch.
+- Once on that branch or worktree and before any edit, run `sev start`. It records the starting commit so `sev verify` also checks what you commit. If it reports a base kept from an earlier, already delivered task, run `sev start --reset`; never reset in the middle of a task.
 - Never delete, skip, or weaken tests, edit protected paths, or change workflow files to make verification pass.
 - Decide and record assumptions instead of asking. Ask only for irreversible ambiguity or a high-risk escalation.
 
@@ -40,7 +41,7 @@ The user states a request in natural language. You drive it to a verified delive
 
 Run `sev verify`. Flags, chosen as needed:
 
-- `--base <ref>`: when the work includes commits (diff against the starting ref).
+- `--base <ref>`: only to override the base recorded by `sev start`.
 - `--preview-url <url>` and `--screenshot <path>` (repeatable): when the change has a UI or preview to evidence.
 - `--json`: when you need the receipt as JSON.
 - `--ack-high-risk`: only after the user explicitly approved that specific change.
@@ -59,7 +60,7 @@ Stop after 3 failed fix cycles and report the failing output and the receipt ins
 
 Only after `verify` exits 0. The reviewer must not be the context that wrote the code.
 
-- **Inside Claude Code or Cursor:** start a clean subagent. Give it only the goal and acceptance criteria, the diff (`git diff <base>` plus untracked files), and `.workflow/last-receipt.json`. Ask it to try to break the change: spec gaps, edge cases, regressions, weakened tests, scope creep.
+- **Inside Claude Code or Cursor:** start a clean subagent. Give it only the goal and acceptance criteria, the diff (`git diff <base>` with the receipt's `base`, plus untracked files), and `.workflow/last-receipt.json`. Ask it to try to break the change: spec gaps, edge cases, regressions, weakened tests, scope creep.
 - **Headless or isolated:** `sev run "<task>"` performs implementation, verification, and fresh-process review with a circuit breaker.
 - **Specialist focus** when the diff touches sensitive areas: `security` (auth, permissions, secrets, payments, input handling), `data` (schema, migrations, SQL, queries), `architecture` (many modules, public contracts, large refactors). Ask the reviewer to apply that lens, or rely on the specialist reviewers `run` adds automatically.
 - Critical findings go back to implementation; fix, rerun `verify`, and review again within the cycle limit.

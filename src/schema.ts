@@ -3,7 +3,7 @@ export const CLI_NAME = "sev";
 export function schema(): unknown {
   return {
     name: CLI_NAME,
-    version: "0.5.1",
+    version: "0.5.2",
     product: "Severance",
     usage: "sev <command> [flags]",
     aliases: ["severance"],
@@ -42,6 +42,16 @@ export function schema(): unknown {
         },
         manifest: "~/.severance/install-manifest.json records sha256 of globally installed files so uninstall can tell them apart from user files.",
       },
+      start: {
+        description:
+          "Record the current commit as the base of a task (git ref refs/worktree/sev-base, private to the worktree and never pushed). verify without --base then covers everything since it, including commits. An existing base is kept, so running start again cannot hide earlier commits.",
+        flags: {
+          "--reset": "Move the base to the current HEAD. Only when a new task begins and the previous one was delivered.",
+          "--json": "Print { base, status, commitsSince } as JSON.",
+          "--cwd <dir>": "Directory inside the repository. Default: current directory.",
+        },
+        exitCodes: { "0": "base recorded, kept, or reset", "4": "usage or environment error" },
+      },
       "record-red": {
         description: "Run a test or reproduction command and record .workflow/red-proof.json only if it fails (non-zero exit).",
         flags: {
@@ -55,7 +65,7 @@ export function schema(): unknown {
         description:
           "Check contract guards, red -> green proof, classify blast-radius risk, run verifyCommands, collect visual evidence, and write .workflow/last-receipt.json. Without workflow.config.json, falls back to defaults with verifyCommands detected from the stack (receipt configSource: inferred).",
         flags: {
-          "--base <ref>": "Diff against this git ref instead of HEAD (use when the work includes commits).",
+          "--base <ref>": "Diff against this git ref. Default: the base recorded by sev start, else HEAD (which does not cover commits already made).",
           "--json": "Print the receipt as JSON.",
           "--ack-high-risk": "Accept a high-risk change. Only after explicit human approval.",
           "--preview-url <url>": "Record a preview/staging URL as visual evidence.",
@@ -68,7 +78,7 @@ export function schema(): unknown {
           "forbidTestWeakening: added .skip, .only, xit(, xtest(, xdescribe( in test files, including untracked -> exit 2",
           "forbidTestWeakening: modified test file with more assertions removed than added and no new test case -> exit 2",
           "requireRedProof: when true, a recorded red proof must exist and its command must pass now -> otherwise exit 2",
-          "risk: high if a changed path matches highRiskPatterns; medium if manifests/CI change or >= 10 files; else low",
+          "risk: high if a changed path matches highRiskPatterns, or an existing package.json script is changed, removed, or given a new pre/post hook; medium if manifests/CI change or >= 10 files; else low",
           "verifyCommands run sequentially from the repository root",
           "ignored noise: .workflow/last-receipt.json, red-proof.json, run-report.*, worktrees/, prompts/",
         ],
@@ -98,7 +108,7 @@ export function schema(): unknown {
           "--worktree": "Run in an isolated worktree .workflow/worktrees/<run-id> on branch sev/<slug>-<id>.",
           "--no-worktree": "Disable worktree even if runner.useWorktree is true.",
           "--max-cycles <n>": "Circuit breaker. Default: maxFixCycles.",
-          "--base <ref>": "Start point for the worktree and diff base for verify.",
+          "--base <ref>": "Start point for the worktree and diff base for verify. Default: HEAD. Resolved to a commit before any agent runs, so commits made during the run are verified.",
           "--preview-url <url>": "Passed to verify as visual evidence.",
           "--screenshot <path>": "Passed to verify as visual evidence (repeatable).",
           "--ack-high-risk": "Allow high-risk changes. Only after explicit human approval.",
@@ -152,7 +162,7 @@ export function schema(): unknown {
       "ci-check": {
         description: "Confirm the receipt exists, has status passed, and its diff hash matches the current diff.",
         flags: {
-          "--base <ref>": "Diff base, e.g. origin/main. Default: HEAD.",
+          "--base <ref>": "Diff base, e.g. origin/main. Default: the sev start base when the receipt used it, else HEAD.",
           "--receipt <path>": "Receipt path. Default: .workflow/last-receipt.json.",
           "--json": "Print the result as JSON.",
           "--cwd <dir>": "Directory inside the repository. Default: current directory.",

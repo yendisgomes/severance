@@ -9,6 +9,8 @@ import {
   collectChanges,
   fileDiffLines,
   findRepoRoot,
+  git,
+  readRecordedBase,
   readUntrackedText,
   type FileChange,
 } from "./git.js";
@@ -71,6 +73,8 @@ export interface Receipt {
   timestamp: string;
   gitHead: string | null;
   base: string;
+  /** Where the base came from: --base (or a run), `sev start`, or the default HEAD. */
+  baseSource: "flag" | "start" | "head";
   diffSha256: string;
   /** Alias of diffSha256, used by ci-check. */
   diffHash: string;
@@ -272,8 +276,44 @@ export function checkTestWeakening(
   return { ok: violations.length === 0, violations };
 }
 
-export function classifyRisk(files: FileChange[], cfg: WorkflowConfig): { level: RiskLevel; reasons: string[] } {
+function parseScripts(text: string): Record<string, unknown> {
+  try {
+    const scripts = (JSON.parse(text) as { scripts?: unknown } | null)?.scripts;
+    return typeof scripts === "object" && scripts !== null ? (scripts as Record<string, unknown>) : {};
+  } catch {
+    return {}; // unreadable manifest: every base script counts as removed
+  }
+}
+
+/**
+ * verifyCommands such as "npm test" only name a script, so editing that script changes what the
+ * gate proves. Reports existing scripts that were changed or removed, and new pre/post hooks
+ * around them. Unrelated new scripts are not reported.
+ */
+export function scriptChangeReasons(root: string, base: string, files: FileChange[]): string[] {
   const reasons: string[] = [];
+  const manifests = new Set(files.filter((f) => f.status !== "untracked").map((f) => f.oldPath ?? f.path));
+  for (const file of manifests) {
+    if (path.posix.basename(file) !== "package.json") continue;
+    const shown = git(root, ["show", `${base}:${file}`], true);
+    if (shown.code !== 0) continue; // not in the base: nothing to weaken
+    const before = parseScripts(shown.stdout.toString("utf8"));
+    const abs = path.join(root, file);
+    const after = parseScripts(existsSync(abs) ? readFileSync(abs, "utf8") : "");
+    for (const name of Object.keys(before)) {
+      if (!Object.hasOwn(after, name)) reasons.push(`${file} removes script "${name}"`);
+      else if (after[name] !== before[name]) reasons.push(`${file} changes script "${name}"`);
+    }
+    for (const name of Object.keys(after)) {
+      const target = /^(?:pre|post)(.+)$/.exec(name)?.[1];
+      if (target && Object.hasOwn(before, target) && !Object.hasOwn(before, name)) reasons.push(`${file} adds script "${name}", which runs with "${target}"`);
+    }
+  }
+  return reasons;
+}
+
+export function classifyRisk(files: FileChange[], cfg: WorkflowConfig, scriptReasons: string[] = []): { level: RiskLevel; reasons: string[] } {
+  const reasons: string[] = [...scriptReasons];
   for (const change of files) {
     for (const p of touchedPaths(change)) {
       const pattern = matchesAny(p, cfg.highRiskPatterns);
@@ -366,7 +406,8 @@ export function collectVisualEvidence(root: string, opts: VerifyOptions, cfg: Wo
 
 export function verify(opts: VerifyOptions): { receipt: Receipt; exitCode: number; root: string } {
   const root = findRepoRoot(opts.cwd);
-  const changes = collectChanges(root, opts.base);
+  const recordedBase = opts.base === undefined ? readRecordedBase(root) : null;
+  const changes = collectChanges(root, opts.base ?? recordedBase ?? undefined);
   const { config: cfg, source: configSource } = loadConfigAtBase(root, changes.head ? changes.base : null);
   const visualEvidence = collectVisualEvidence(root, opts, cfg);
 
@@ -389,7 +430,7 @@ export function verify(opts: VerifyOptions): { receipt: Receipt; exitCode: numbe
     testWeakening: checkTestWeakening(root, changes.files, changes.trackedDiff, cfg),
     redProof: red.guard,
   };
-  const risk = classifyRisk(changes.files, cfg);
+  const risk = classifyRisk(changes.files, cfg, scriptChangeReasons(root, changes.base, changes.files));
   let commands: CommandResult[];
   let affectedPackages: AffectedPackages | undefined;
   if (cfg.verifyScope === "affected") {
@@ -453,6 +494,7 @@ export function verify(opts: VerifyOptions): { receipt: Receipt; exitCode: numbe
     timestamp: new Date().toISOString(),
     gitHead: changes.head,
     base: changes.base,
+    baseSource: opts.base !== undefined ? "flag" : recordedBase !== null ? "start" : "head",
     diffSha256: changes.diffSha256,
     diffHash: changes.diffSha256,
     changedFiles: changes.files,
@@ -499,6 +541,10 @@ export function formatReceipt(receipt: Receipt): string {
   if (receipt.configSource === "inferred") {
     lines.push(`config: inferred (no workflow.config.json; verifyCommands auto-detected: ${receipt.verifyCommands.join(", ")})`);
   }
+  const baseId = /^[0-9a-f]{40,64}$/.test(receipt.base) ? receipt.base.slice(0, 12) : receipt.base;
+  if (receipt.baseSource === "start") lines.push(`base: ${baseId} (recorded by sev start)`);
+  else if (receipt.baseSource === "head") lines.push(`base: HEAD ${baseId} (earlier commits are not checked; run sev start before a task, or pass --base)`);
+  else lines.push(`base: ${baseId}`);
   lines.push(`risk: ${receipt.riskLevel}${receipt.highRiskAcknowledged ? " (acknowledged)" : ""}`);
   for (const reason of receipt.riskReasons) lines.push(`  - ${reason}`);
   lines.push(`changed files: ${receipt.changedFiles.length}`);

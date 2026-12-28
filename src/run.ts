@@ -10,7 +10,7 @@ import {
   type RunnerConfig,
   type WorkflowConfig,
 } from "./config.js";
-import { collectChanges, findRepoRoot, git, headCommit, resolveCommit, withGitLock } from "./git.js";
+import { collectChanges, findRepoRoot, git, headCommit, pinBase, withGitLock } from "./git.js";
 import { ensureGitignore } from "./init.js";
 import { appendExtraArgs, invokeAdapter, parseReviewVerdict, resolveAdapterCommand, type ReviewVerdict } from "./adapters.js";
 import { verify, type Receipt } from "./verify.js";
@@ -544,7 +544,7 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
   if (!Number.isInteger(maxCycles) || maxCycles < 1) throw new RunError("--max-cycles must be a positive integer");
   const useWorktree = ctx ? ctx.worktreeRel !== null : (opts.worktree ?? cfg.execution.defaultWorktree ?? cfg.runner.useWorktree);
 
-  if (opts.base !== undefined && resolveCommit(repoRoot, opts.base) === null) throw new RunError(`unknown base ref: ${opts.base}`);
+  const verifyBase = ctx?.verifyBase ?? pinBase(repoRoot, opts.base);
 
   const shortId = randomBytes(3).toString("hex");
   const runId = ctx?.runId ?? `${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z")}-${shortId}`;
@@ -585,7 +585,7 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
     worktreeRel = `.workflow/worktrees/${runId}`;
     const wtAbs = path.join(repoRoot, worktreeRel);
     mkdirSync(path.dirname(wtAbs), { recursive: true });
-    withGitLock(repoRoot, () => git(repoRoot, ["worktree", "add", "-q", "-b", branch!, wtAbs, opts.base ?? "HEAD"]));
+    withGitLock(repoRoot, () => git(repoRoot, ["worktree", "add", "-q", "-b", branch!, wtAbs, verifyBase]));
 
     // Carry uncommitted workflow setup into the worktree when the branch does not have it yet.
     for (const rel of ["workflow.config.json", "AGENTS.md"]) {
@@ -605,7 +605,6 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
   mkdirSync(promptDir, { recursive: true });
   const receiptFile = path.join(workdir, ".workflow", "last-receipt.json");
 
-  const verifyBase = ctx?.verifyBase ?? opts.base;
   const cycles: CycleRecord[] = [];
   let failures: string[] = [];
   let status: RunStatus = "circuit_breaker_tripped";
@@ -801,7 +800,7 @@ export function executeLoop(opts: RunOptions, ctx?: LoopContext): RunReport {
     finishedAt: new Date().toISOString(),
     maxCycles,
     cyclesUsed: cycles.length,
-    base: opts.base ?? null,
+    base: verifyBase,
     branch,
     workdir,
     worktree: worktreeRel,

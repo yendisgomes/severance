@@ -322,7 +322,7 @@ test("init auto-detects Node, Go, Python, Rust and scaffolds CI on --ci", () => 
       assert.match(run.stdout, /detected stack:/);
       assert.deepEqual(readJson(dir, "workflow.config.json").verifyCommands, expected, name);
       const wf = readFileSync(path.join(dir, ".github/workflows/severance-verify.yml"), "utf8");
-      assert.match(wf, /npx --yes severance ci-check --base "origin\/\$\{\{ github\.base_ref \}\}"/);
+      assert.match(wf, /npx --yes severance ci-check --base "origin\/\$BASE_REF"/);
       assert.match(readFileSync(path.join(dir, ".gitignore"), "utf8"), /\.workflow\/worktrees\//);
     } finally {
       cleanup(dir);

@@ -17,7 +17,8 @@
     "**/auth/**",
     "**/*auth*",
     "**/schema.prisma",
-    "**/*.sql"
+    "**/*.sql",
+    ".github/workflows/**"
   ],
   "forbidTestDeletion": true,
   "forbidTestWeakening": true,

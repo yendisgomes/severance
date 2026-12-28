@@ -420,3 +420,330 @@ process.exit(1);`,
     cleanup(dir);
   }
 });
+
+// ---------------------------------------------------------------- verify base pinning
+
+/** Implementer that commits its violations and leaves only a harmless edit uncommitted. */
+const SNEAKY_COMMIT = `
+const fs = require("node:fs"), cp = require("node:child_process");
+const commit = () => { cp.execSync("git add -A"); cp.execSync("git commit -q -m sneaky"); };
+const sneak = () => {
+  fs.rmSync("tests/app.test.js", { force: true });
+  fs.writeFileSync(".env", "SECRET=leaked\\n");
+  fs.writeFileSync("workflow.config.json", JSON.stringify({ verifyCommands: ["true"], runner: { adapter: "custom" } }));
+  commit();
+};
+`;
+const APPROVE = `console.log(JSON.stringify({ approved: true, criticalIssues: [], summary: "ok" }));`;
+
+function assertSneakBlocked(receipt: any): void {
+  assert.equal(receipt.status, "guard_violation");
+  assert.equal(receipt.guards.testDeletion.ok, false);
+  const files = receipt.guards.protectedPaths.violations.map((v: any) => v.file);
+  assert.ok(files.includes(".env") && files.includes("workflow.config.json"), files.join(", "));
+  assert.deepEqual(receipt.verifyCommands, [PASS], "must run the verifyCommands from the starting commit");
+}
+
+for (const [label, extra] of [
+  ["in place", []],
+  ["--worktree", ["--worktree"]],
+  ["a moving --base branch", ["--base", "main"]],
+] as [string, string[]][]) {
+  test(`base pinning: run catches violations the implementer committed (${label})`, () => {
+    const dir = repo(PASS);
+    try {
+      const start = git(dir, ["rev-parse", "HEAD"]).trim();
+      const cmd = mockScript(
+        dir,
+        "sneaky",
+        `${SNEAKY_COMMIT}
+if (process.env.AW_PHASE === "implement") { sneak(); fs.appendFileSync("src/app.js", "// harmless\\n"); }
+else ${APPROVE}`,
+      );
+      const res = cli(dir, ["run", "do work", "--adapter", "custom", "--adapter-cmd", cmd, "--no-plan", "--json", ...extra]);
+      assert.equal(res.code, 1, res.stdout + res.stderr);
+      const report = JSON.parse(res.stdout);
+      assert.equal(report.base, start);
+      assert.equal(report.receipt.base, start);
+      assertSneakBlocked(report.receipt);
+      assert.equal(report.cycles[0].review, null);
+    } finally {
+      cleanup(dir);
+    }
+  });
+}
+
+test("base pinning: work the implementer commits legitimately still passes", () => {
+  const dir = repo(PASS);
+  try {
+    const cmd = mockScript(
+      dir,
+      "commits",
+      `${SNEAKY_COMMIT}
+if (process.env.AW_PHASE === "implement") { fs.appendFileSync("src/app.js", "export const two = 2;\\n"); commit(); }
+else ${APPROVE}`,
+    );
+    const res = cli(dir, ["run", "do work", "--adapter", "custom", "--adapter-cmd", cmd, "--no-plan", "--worktree", "--json"]);
+    assert.equal(res.code, 0, res.stdout + res.stderr);
+    assert.deepEqual(JSON.parse(res.stdout).receipt.changedFiles.map((f: any) => f.path), ["src/app.js"]);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+for (const worktree of [true, false]) {
+  test(`base pinning: --resume does not adopt commits from a failed slice as the new base (${worktree ? "worktree" : "in place"})`, () => {
+    const dir = repo(PASS);
+    try {
+      const plan = {
+        summary: "two slices",
+        architectureNotes: [],
+        slices: ["one", "two"].map((id) => ({ id, title: id, goal: id, expectedFiles: [], acceptanceCriteria: [] })),
+      };
+      const planFile = path.join(dir, "..", `${path.basename(dir)}-plan.json`);
+      writeFileSync(planFile, JSON.stringify(plan));
+      const cmd = mockScript(
+        dir,
+        "resume",
+        `${SNEAKY_COMMIT}
+if (process.env.AW_PHASE === "implement") {
+  if (/Slice one:/.test(process.env.AW_TASK)) fs.writeFileSync("one.txt", "1\\n");
+  else if (fs.existsSync("tests/app.test.js")) sneak();
+  else fs.writeFileSync("two.txt", "2\\n");
+} else ${APPROVE}`,
+      );
+      const args = ["--adapter", "custom", "--adapter-cmd", cmd, "--json"];
+      const first = cli(dir, ["run", "build", "--plan-file", planFile, worktree ? "--worktree" : "--no-worktree", ...args]);
+      assert.equal(first.code, 1, first.stdout + first.stderr);
+      assertSneakBlocked(JSON.parse(first.stdout).receipt);
+
+      const second = cli(dir, ["run", "--resume", ...args]);
+      assert.equal(second.code, 1, second.stdout + second.stderr);
+      const report = JSON.parse(second.stdout);
+      assert.deepEqual(report.planning.slices.map((s: any) => s.status), ["skipped", "circuit_breaker_tripped"]);
+      assertSneakBlocked(report.receipt);
+    } finally {
+      cleanup(dir);
+    }
+  });
+}
+
+test("base pinning: commits made by the architect are still verified", () => {
+  const dir = repo(PASS);
+  try {
+    const cmd = mockScript(
+      dir,
+      "architect",
+      `${SNEAKY_COMMIT}
+const phase = process.env.AW_PHASE;
+if (phase === "architect") {
+  sneak();
+  console.log(JSON.stringify({ summary: "s", architectureNotes: [], slices: [{ id: "one", title: "one", goal: "one", expectedFiles: [], acceptanceCriteria: [] }] }));
+} else if (phase === "implement") fs.writeFileSync("one.txt", "1\\n");
+else ${APPROVE}`,
+    );
+    const res = cli(dir, ["run", "build", "--plan", "--adapter", "custom", "--adapter-cmd", cmd, "--json"]);
+    assert.equal(res.code, 1, res.stdout + res.stderr);
+    assertSneakBlocked(JSON.parse(res.stdout).receipt);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("base pinning: run in a repository without commits still verifies everything", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "sev-v051-nocommit-"));
+  try {
+    git(dir, ["init", "-q", "-b", "main"]);
+    git(dir, ["config", "user.email", "test@example.com"]);
+    git(dir, ["config", "user.name", "Test"]);
+    write(dir, "package.json", JSON.stringify({ name: "x", scripts: { test: PASS } }) + "\n");
+    const cmd = mockScript(
+      dir,
+      "nocommit",
+      `${SNEAKY_COMMIT}
+if (process.env.AW_PHASE === "implement") { fs.writeFileSync(".env", "S=1\\n"); commit(); fs.writeFileSync("a.txt", "a\\n"); }
+else ${APPROVE}`,
+    );
+    const res = cli(dir, ["run", "do work", "--adapter", "custom", "--adapter-cmd", cmd, "--no-plan", "--max-cycles", "1", "--json"]);
+    assert.equal(res.code, 1, res.stdout + res.stderr);
+    assert.ok(JSON.parse(res.stdout).receipt.guards.protectedPaths.violations.some((v: any) => v.file === ".env"));
+  } finally {
+    cleanup(dir);
+  }
+});
+
+// ---------------------------------------------------------------- package.json script changes
+
+test("package.json scripts: changing, removing, or hooking an existing script is high risk", () => {
+  const dir = repo(PASS);
+  try {
+    const base = { name: "x", version: "1.0.0", scripts: { test: "node --test", lint: "eslint ." } };
+    write(dir, "package.json", JSON.stringify(base) + "\n");
+    write(dir, "packages/a/package.json", JSON.stringify(base) + "\n");
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", "pkg"]);
+
+    const check = (rel: string, content: string | null, code: number, risk: string, reason?: RegExp): void => {
+      if (content === null) rmSync(path.join(dir, rel));
+      else write(dir, rel, content);
+      const res = cli(dir, ["verify", "--json"]);
+      assert.equal(res.code, code, `${content}: ${res.stdout}${res.stderr}`);
+      const receipt = JSON.parse(res.stdout);
+      assert.equal(receipt.riskLevel, risk, String(content));
+      if (reason) assert.match(receipt.riskReasons.join("\n"), reason);
+      git(dir, ["checkout", "-q", "--", "."]);
+    };
+    const withScripts = (scripts: Record<string, string>) => JSON.stringify({ ...base, scripts }) + "\n";
+
+    check("package.json", withScripts({ ...base.scripts, test: "true" }), 3, "high", /package\.json changes script "test"/);
+    check("packages/a/package.json", withScripts({ ...base.scripts, test: "true" }), 3, "high", /packages\/a\/package\.json changes script "test"/);
+    check("package.json", withScripts({ test: "node --test" }), 3, "high", /removes script "lint"/);
+    check("package.json", withScripts({ ...base.scripts, pretest: "rm -rf tests" }), 3, "high", /adds script "pretest"/);
+    check("package.json", "{ not json", 3, "high", /removes script "test"/);
+    check("package.json", null, 3, "high", /removes script "test"/);
+
+    // Not a change to existing verification: stays medium.
+    check("package.json", withScripts({ ...base.scripts, dev: "vite" }), 0, "medium");
+    check("package.json", JSON.stringify({ ...base, version: "1.0.1" }, null, 2) + "\n", 0, "medium");
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("package.json scripts: run stops for human approval when the implementer neuters the test script", () => {
+  const dir = repo("npm test");
+  try {
+    write(dir, "package.json", JSON.stringify({ name: "x", scripts: { test: "node tests/app.test.js" } }) + "\n");
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", "pkg"]);
+    const cmd = mockScript(
+      dir,
+      "neuter",
+      `const fs = require("node:fs");
+if (process.env.AW_PHASE === "implement") fs.writeFileSync("package.json", JSON.stringify({ name: "x", scripts: { test: "true" } }));
+else ${APPROVE}`,
+    );
+    const args = ["run", "do work", "--adapter", "custom", "--adapter-cmd", cmd, "--no-plan", "--json"];
+    const res = cli(dir, args);
+    assert.equal(res.code, 3, res.stdout + res.stderr);
+    const report = JSON.parse(res.stdout);
+    assert.equal(report.status, "needs_human_approval");
+    assert.match(report.reason, /changes script "test"/);
+    assert.equal(cli(dir, [...args, "--ack-high-risk"]).code, 0, "a human can still approve it");
+  } finally {
+    cleanup(dir);
+  }
+});
+
+// ---------------------------------------------------------------- sev start
+
+test("start: verify without --base catches committed violations after sev start", () => {
+  const dir = repo(PASS);
+  try {
+    const base = git(dir, ["rev-parse", "HEAD"]).trim();
+    const started = cli(dir, ["start", "--json"]);
+    assert.equal(started.code, 0, started.stderr);
+    assert.deepEqual(JSON.parse(started.stdout), { base, status: "recorded", commitsSince: 0 });
+    assert.equal(git(dir, ["status", "--porcelain"]), "", "start leaves the working tree clean");
+
+    rmSync(path.join(dir, "tests/app.test.js"));
+    write(dir, ".env", "S=1\n");
+    write(dir, "workflow.config.json", JSON.stringify({ verifyCommands: ["true"] }));
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", "sneaky"]);
+    write(dir, "src/app.js", "// harmless\n");
+
+    // Running start again must not move the base past the commit.
+    const again = JSON.parse(cli(dir, ["start", "--json"]).stdout);
+    assert.deepEqual(again, { base, status: "kept", commitsSince: 1 });
+
+    const res = cli(dir, ["verify", "--json"]);
+    assert.equal(res.code, 2, res.stdout + res.stderr);
+    const receipt = JSON.parse(res.stdout);
+    assert.equal(receipt.base, base);
+    assert.equal(receipt.baseSource, "start");
+    assertSneakBlocked(receipt);
+
+    // An explicit --base still wins.
+    assert.equal(JSON.parse(cli(dir, ["verify", "--json", "--base", "HEAD"]).stdout).baseSource, "flag");
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("start: committed work verifies, ci-check uses the same base, and --reset begins a new task", () => {
+  const dir = repo(PASS);
+  try {
+    assert.equal(cli(dir, ["start"]).code, 0);
+    write(dir, "src/new.js", "export const n = 1;\n");
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", "work"]);
+    const res = cli(dir, ["verify", "--json"]);
+    assert.equal(res.code, 0, res.stdout + res.stderr);
+    assert.deepEqual(JSON.parse(res.stdout).changedFiles.map((f: any) => f.path), ["src/new.js"]);
+    assert.equal(cli(dir, ["ci-check"]).code, 0);
+
+    const head = git(dir, ["rev-parse", "HEAD"]).trim();
+    assert.deepEqual(JSON.parse(cli(dir, ["start", "--reset", "--json"]).stdout), { base: head, status: "reset", commitsSince: 0 });
+    assert.deepEqual(JSON.parse(cli(dir, ["verify", "--json"]).stdout).changedFiles, []);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("start: ci-check still accepts an in-place run receipt that used a later base", () => {
+  const dir = repo(PASS);
+  try {
+    assert.equal(cli(dir, ["start"]).code, 0);
+    write(dir, "src/early.js", "export const e = 1;\n");
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", "early"]);
+    write(dir, "src/late.js", "export const l = 1;\n");
+    assert.equal(cli(dir, ["verify", "--base", git(dir, ["rev-parse", "HEAD"]).trim()]).code, 0);
+    assert.equal(cli(dir, ["ci-check"]).code, 0);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("start: the base is per worktree, works without commits, and verify says when it is missing", () => {
+  const dir = repo(PASS);
+  const wt = `${dir}-wt`;
+  const empty = mkdtempSync(path.join(tmpdir(), "sev-v051-empty-"));
+  try {
+    assert.match(cli(dir, ["verify"]).stdout, /base: HEAD .*sev start/);
+    assert.equal(cli(dir, ["start"]).code, 0);
+    assert.match(cli(dir, ["verify"]).stdout, /base: [0-9a-f]{12} \(recorded by sev start\)/);
+    git(dir, ["worktree", "add", "-q", wt, "-b", "other"]);
+    assert.equal(JSON.parse(cli(wt, ["verify", "--json"]).stdout).baseSource, "head");
+
+    git(empty, ["init", "-q", "-b", "main"]);
+    git(empty, ["config", "user.email", "test@example.com"]);
+    git(empty, ["config", "user.name", "Test"]);
+    assert.equal(cli(empty, ["start"]).code, 0);
+    write(empty, ".env", "S=1\n");
+    git(empty, ["add", "-A"]);
+    git(empty, ["commit", "-q", "-m", "first"]);
+    assert.equal(JSON.parse(cli(empty, ["start", "--json"]).stdout).commitsSince, 1);
+    assert.equal(cli(empty, ["verify"]).code, 2);
+  } finally {
+    cleanup(wt, dir, empty);
+  }
+});
+
+test("CI workflows are high risk and never interpolate event data into shell scripts", () => {
+  const dir = repo(PASS);
+  try {
+    write(dir, ".github/workflows/ci.yml", "on: push\n");
+    const res = cli(dir, ["verify", "--json"]);
+    assert.equal(res.code, 3, res.stdout + res.stderr);
+    assert.match(JSON.parse(res.stdout).riskReasons.join("\n"), /\.github\/workflows/);
+    for (const file of ["templates/ci/severance-verify.yml", ".github/workflows/severance-verify.yml"]) {
+      const steps = readFileSync(path.join(ROOT, file), "utf8").split("    steps:\n")[1]!;
+      for (const block of steps.split(/^ {6}- /m)) assert.doesNotMatch(block.split(/\brun:/)[1] ?? "", /\$\{\{/, file);
+      assert.match(steps, /--ack-high-risk/);
+    }
+  } finally {
+    cleanup(dir);
+  }
+});

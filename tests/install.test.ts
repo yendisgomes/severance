@@ -320,11 +320,12 @@ test("verify with workflow.config.json reports configSource file; invalid config
   }
 });
 
-test("schema documents install and version 0.5.1", () => {
+test("schema documents install and version 0.5.2", () => {
   const dir = tmp("aw-schema-install-");
   try {
     const s = JSON.parse(cli(dir, ["schema"]).stdout);
-    assert.equal(s.version, "0.5.1");
+    assert.equal(s.version, "0.5.2");
+    assert.equal(s.version, JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
     assert.ok(s.commands.install);
     assert.ok(s.commands.install.flags["--global"]);
     assert.ok(s.commands.install.flags["--uninstall"]);

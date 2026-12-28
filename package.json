@@ -1,6 +1,6 @@
 {
   "name": "severance",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Severance (sev) — Separating who builds from who verifies. CLI-agnostic coding-agent workflow with mechanical verification gates.",
   "license": "MIT",
   "type": "module",

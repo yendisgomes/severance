@@ -2,6 +2,7 @@ name: sev verify
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main, master]
 
@@ -11,6 +12,11 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    env:
+      BASE_REF: ${{ github.base_ref }}
+      # Human approval of a high-risk change: a maintainer adds this label. It counts only for the
+      # run the label triggers, so any later push needs a new approval (remove and re-add it).
+      ACK: ${{ github.event.action == 'labeled' && github.event.label.name == 'sev:high-risk-approved' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,19 +34,18 @@ jobs:
       # deleted or weakened tests, failing verify commands, and unapproved high-risk changes.
       - name: Run sev verify
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            npx --yes severance verify --base "origin/${{ github.base_ref }}"
-          else
-            npx --yes severance verify
-          fi
+          args=()
+          if [ -n "$BASE_REF" ]; then args+=(--base "origin/$BASE_REF"); fi
+          if [ "$ACK" = "true" ]; then args+=(--ack-high-risk); fi
+          npx --yes severance verify "${args[@]}"
 
       # If the agent committed .workflow/last-receipt.json, confirm it says "passed"
       # and still matches the code in this checkout (fails if code changed after verify).
       - name: Check committed receipt (optional)
         run: |
           if [ -f .workflow/last-receipt.json ]; then
-            if [ "${{ github.event_name }}" = "pull_request" ]; then
-              npx --yes severance ci-check --base "origin/${{ github.base_ref }}"
+            if [ -n "$BASE_REF" ]; then
+              npx --yes severance ci-check --base "origin/$BASE_REF"
             else
               npx --yes severance ci-check
             fi
