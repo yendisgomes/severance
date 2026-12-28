@@ -634,3 +634,99 @@ else ${APPROVE}`,
     cleanup(dir);
   }
 });
+
+// ---------------------------------------------------------------- sev start
+
+test("start: verify without --base catches committed violations after sev start", () => {
+  const dir = repo(PASS);
+  try {
+    const base = git(dir, ["rev-parse", "HEAD"]).trim();
+    const started = cli(dir, ["start", "--json"]);
+    assert.equal(started.code, 0, started.stderr);
+    assert.deepEqual(JSON.parse(started.stdout), { base, status: "recorded", commitsSince: 0 });
+    assert.equal(git(dir, ["status", "--porcelain"]), "", "start leaves the working tree clean");
+
+    rmSync(path.join(dir, "tests/app.test.js"));
+    write(dir, ".env", "S=1\n");
+    write(dir, "workflow.config.json", JSON.stringify({ verifyCommands: ["true"] }));
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", "sneaky"]);
+    write(dir, "src/app.js", "// harmless\n");
+
+    // Running start again must not move the base past the commit.
+    const again = JSON.parse(cli(dir, ["start", "--json"]).stdout);
+    assert.deepEqual(again, { base, status: "kept", commitsSince: 1 });
+
+    const res = cli(dir, ["verify", "--json"]);
+    assert.equal(res.code, 2, res.stdout + res.stderr);
+    const receipt = JSON.parse(res.stdout);
+    assert.equal(receipt.base, base);
+    assert.equal(receipt.baseSource, "start");
+    assertSneakBlocked(receipt);
+
+    // An explicit --base still wins.
+    assert.equal(JSON.parse(cli(dir, ["verify", "--json", "--base", "HEAD"]).stdout).baseSource, "flag");
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("start: committed work verifies, ci-check uses the same base, and --reset begins a new task", () => {
+  const dir = repo(PASS);
+  try {
+    assert.equal(cli(dir, ["start"]).code, 0);
+    write(dir, "src/new.js", "export const n = 1;\n");
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", "work"]);
+    const res = cli(dir, ["verify", "--json"]);
+    assert.equal(res.code, 0, res.stdout + res.stderr);
+    assert.deepEqual(JSON.parse(res.stdout).changedFiles.map((f: any) => f.path), ["src/new.js"]);
+    assert.equal(cli(dir, ["ci-check"]).code, 0);
+
+    const head = git(dir, ["rev-parse", "HEAD"]).trim();
+    assert.deepEqual(JSON.parse(cli(dir, ["start", "--reset", "--json"]).stdout), { base: head, status: "reset", commitsSince: 0 });
+    assert.deepEqual(JSON.parse(cli(dir, ["verify", "--json"]).stdout).changedFiles, []);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("start: ci-check still accepts an in-place run receipt that used a later base", () => {
+  const dir = repo(PASS);
+  try {
+    assert.equal(cli(dir, ["start"]).code, 0);
+    write(dir, "src/early.js", "export const e = 1;\n");
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", "early"]);
+    write(dir, "src/late.js", "export const l = 1;\n");
+    assert.equal(cli(dir, ["verify", "--base", git(dir, ["rev-parse", "HEAD"]).trim()]).code, 0);
+    assert.equal(cli(dir, ["ci-check"]).code, 0);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("start: the base is per worktree, works without commits, and verify says when it is missing", () => {
+  const dir = repo(PASS);
+  const wt = `${dir}-wt`;
+  const empty = mkdtempSync(path.join(tmpdir(), "sev-v051-empty-"));
+  try {
+    assert.match(cli(dir, ["verify"]).stdout, /base: HEAD .*sev start/);
+    assert.equal(cli(dir, ["start"]).code, 0);
+    assert.match(cli(dir, ["verify"]).stdout, /base: [0-9a-f]{12} \(recorded by sev start\)/);
+    git(dir, ["worktree", "add", "-q", wt, "-b", "other"]);
+    assert.equal(JSON.parse(cli(wt, ["verify", "--json"]).stdout).baseSource, "head");
+
+    git(empty, ["init", "-q", "-b", "main"]);
+    git(empty, ["config", "user.email", "test@example.com"]);
+    git(empty, ["config", "user.name", "Test"]);
+    assert.equal(cli(empty, ["start"]).code, 0);
+    write(empty, ".env", "S=1\n");
+    git(empty, ["add", "-A"]);
+    git(empty, ["commit", "-q", "-m", "first"]);
+    assert.equal(JSON.parse(cli(empty, ["start", "--json"]).stdout).commitsSince, 1);
+    assert.equal(cli(empty, ["verify"]).code, 2);
+  } finally {
+    cleanup(wt, dir, empty);
+  }
+});

@@ -72,6 +72,7 @@ Detection: Node (package manager from `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`/
 sev init [--targets cursor,claude,codex,devin,opencode] [--ci] [--force] [--isolated]
 sev install [--global] [--targets claude,cursor,codex] [--force] [--home <dir>] [--json]
 sev install --global (--status | --uninstall) [--targets claude,cursor,codex] [--home <dir>] [--json]
+sev start [--reset] [--json]
 sev record-red --cmd "<test-or-repro-command>" [--json]
 sev verify [--base <ref>] [--json] [--ack-high-risk] [--preview-url <url>] [--screenshot <path>]...
 sev run ["<goal>" | --task "<goal>"] [--adapter claude|codex|cursor|opencode|custom] [--adapter-cmd "<cmd>"]
@@ -91,9 +92,15 @@ sev schema
 
 Every command accepts `--cwd <dir>`. `schema` prints the full contract as JSON, so `AGENTS.md` can stay short.
 
+### start
+
+Run it on the task's branch or worktree, before the first edit. It records the current commit in the git ref `refs/worktree/sev-base` (private to the worktree, never pushed), and `verify` without `--base` then covers everything since that commit, including commits made along the way. Without it, `verify` diffs against `HEAD` and cannot see earlier commits; the output says so.
+
+Running `start` again keeps the existing base. Use `--reset` when a new task begins after the previous one was delivered. This guards against mistakes, not against a malicious agent, which can rewrite refs in its own checkout: the CI workflow, which diffs against the PR base, is the gate for that. `sev run` pins its own base and does not need `start`.
+
 ### verify
 
-Inspects the working tree: the diff against `HEAD` (or `--base`) plus untracked files. Workflow artifacts (`.workflow/last-receipt.json`, `red-proof.json`, `run-report.*`, `worktrees/`, `prompts/`) are never counted.
+Inspects the working tree: the diff against `--base`, the base recorded by `sev start`, or `HEAD`, in that order, plus untracked files. Workflow artifacts (`.workflow/last-receipt.json`, `red-proof.json`, `run-report.*`, `worktrees/`, `prompts/`) are never counted.
 
 1. Exit **2** if a `protectedPaths` glob changed.
 2. Exit **2** if a test file was deleted, a test diff adds `.skip`, `.only`, `xit(`, `xtest(`, or `xdescribe(`, or a modified test file drops assertions on net without adding a test case.
@@ -224,7 +231,7 @@ Every reviewer's role, adapter, model, approval, critical issues, and `nonBlocki
 
 `pr-summary` prints a Markdown PR body: status, risk, red → green, verify command table, guard summary, adversarial review (from the run report), and visual evidence.
 
-`ci-check` exits 0 only if the receipt exists, has `status: "passed"`, and its diff hash equals the current diff hash (against `--base` or `HEAD`). Missing, failed, or stale receipts exit 2.
+`ci-check` exits 0 only if the receipt exists, has `status: "passed"`, and its diff hash equals the current diff hash (against `--base`, the `sev start` base the receipt used, or `HEAD`). Missing, failed, or stale receipts exit 2.
 
 The GitHub Action template runs `verify` on the PR diff and, when a receipt is committed, `ci-check --base origin/${{ github.base_ref }}`.
 

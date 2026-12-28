@@ -96,6 +96,14 @@ export function pinBase(root: string, ref?: string): string {
   return sha;
 }
 
+/** Base recorded by `sev start`. refs/worktree/* is private to each worktree and is never pushed. */
+export const RECORDED_BASE_REF = "refs/worktree/sev-base";
+
+export function readRecordedBase(root: string): string | null {
+  const res = git(root, ["rev-parse", "--verify", "-q", RECORDED_BASE_REF], true);
+  return res.code === 0 ? res.stdout.toString().trim() : null;
+}
+
 function parseNameStatus(buf: Buffer): FileChange[] {
   const parts = buf.toString("utf8").split("\0");
   const out: FileChange[] = [];

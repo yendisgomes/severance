@@ -7,6 +7,7 @@ import { verify, formatReceipt, EXIT, VerifyInputError } from "./verify.js";
 import { ConfigError } from "./config.js";
 import { GitError } from "./git.js";
 import { recordRed } from "./red.js";
+import { start, formatStart } from "./start.js";
 import { run, formatRunReport, RunError } from "./run.js";
 import { AdapterError } from "./adapters.js";
 import { prSummary, PrSummaryError } from "./pr-summary.js";
@@ -25,6 +26,7 @@ Usage:
   ${CLI_NAME} init [--targets cursor,claude,codex,devin,opencode] [--ci] [--force] [--isolated] [--cwd <dir>]
   ${CLI_NAME} install [--global] [--targets claude,cursor,codex] [--force] [--home <dir>] [--json] [--cwd <dir>]
   ${CLI_NAME} install --global (--status | --uninstall) [--targets claude,cursor,codex] [--home <dir>] [--json]
+  ${CLI_NAME} start [--reset] [--json] [--cwd <dir>]
   ${CLI_NAME} record-red --cmd "<test-or-repro-command>" [--json] [--cwd <dir>]
   ${CLI_NAME} verify [--base <ref>] [--json] [--ack-high-risk] [--preview-url <url>] [--screenshot <path>]... [--cwd <dir>]
   ${CLI_NAME} run ["<goal>" | --task "<goal>"] [--adapter claude|codex|cursor|opencode|custom] [--adapter-cmd "<cmd>"]
@@ -216,6 +218,17 @@ export async function main(argv: string[]): Promise<number> {
           action: values.status ? "status" : values.uninstall ? "uninstall" : "install",
         });
         process.stdout.write(values.json ? JSON.stringify(result, null, 2) + "\n" : formatInstall(result) + "\n");
+        return 0;
+      }
+
+      case "start": {
+        const { values } = parseArgs({
+          args: rest,
+          options: { reset: { type: "boolean", default: false }, json: { type: "boolean", default: false }, cwd: { type: "string" } },
+          strict: true,
+        });
+        const result = start(cwdOf(values.cwd), Boolean(values.reset));
+        process.stdout.write((values.json ? JSON.stringify(result, null, 2) : formatStart(result)) + "\n");
         return 0;
       }
 

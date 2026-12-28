@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { collectChanges, findRepoRoot } from "./git.js";
+import { collectChanges, findRepoRoot, readRecordedBase } from "./git.js";
 
 export interface CiCheckOptions {
   cwd: string;
@@ -18,10 +18,21 @@ export interface CiCheckResult {
   base: string;
 }
 
+/** The `sev start` base, but only when the receipt was produced against it (a run pins its own). */
+function recordedBaseOf(root: string, receiptPath: string): string | undefined {
+  const recorded = readRecordedBase(root);
+  if (recorded === null) return undefined;
+  try {
+    return (JSON.parse(readFileSync(receiptPath, "utf8")) as { base?: string } | null)?.base === recorded ? recorded : undefined;
+  } catch {
+    return undefined; // missing or invalid receipts are reported by ciCheck
+  }
+}
+
 export function ciCheck(opts: CiCheckOptions): CiCheckResult {
   const root = findRepoRoot(opts.cwd);
   const receiptPath = path.resolve(opts.cwd, opts.receipt ?? ".workflow/last-receipt.json");
-  const live = collectChanges(root, opts.base);
+  const live = collectChanges(root, opts.base ?? recordedBaseOf(root, receiptPath));
   const fail = (reason: string, extra: Partial<CiCheckResult> = {}): CiCheckResult => ({
     ok: false,
     exitCode: 2,

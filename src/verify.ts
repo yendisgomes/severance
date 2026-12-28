@@ -10,6 +10,7 @@ import {
   fileDiffLines,
   findRepoRoot,
   git,
+  readRecordedBase,
   readUntrackedText,
   type FileChange,
 } from "./git.js";
@@ -72,6 +73,8 @@ export interface Receipt {
   timestamp: string;
   gitHead: string | null;
   base: string;
+  /** Where the base came from: --base (or a run), `sev start`, or the default HEAD. */
+  baseSource: "flag" | "start" | "head";
   diffSha256: string;
   /** Alias of diffSha256, used by ci-check. */
   diffHash: string;
@@ -403,7 +406,8 @@ export function collectVisualEvidence(root: string, opts: VerifyOptions, cfg: Wo
 
 export function verify(opts: VerifyOptions): { receipt: Receipt; exitCode: number; root: string } {
   const root = findRepoRoot(opts.cwd);
-  const changes = collectChanges(root, opts.base);
+  const recordedBase = opts.base === undefined ? readRecordedBase(root) : null;
+  const changes = collectChanges(root, opts.base ?? recordedBase ?? undefined);
   const { config: cfg, source: configSource } = loadConfigAtBase(root, changes.head ? changes.base : null);
   const visualEvidence = collectVisualEvidence(root, opts, cfg);
 
@@ -490,6 +494,7 @@ export function verify(opts: VerifyOptions): { receipt: Receipt; exitCode: numbe
     timestamp: new Date().toISOString(),
     gitHead: changes.head,
     base: changes.base,
+    baseSource: opts.base !== undefined ? "flag" : recordedBase !== null ? "start" : "head",
     diffSha256: changes.diffSha256,
     diffHash: changes.diffSha256,
     changedFiles: changes.files,
@@ -536,6 +541,10 @@ export function formatReceipt(receipt: Receipt): string {
   if (receipt.configSource === "inferred") {
     lines.push(`config: inferred (no workflow.config.json; verifyCommands auto-detected: ${receipt.verifyCommands.join(", ")})`);
   }
+  const baseId = /^[0-9a-f]{40,64}$/.test(receipt.base) ? receipt.base.slice(0, 12) : receipt.base;
+  if (receipt.baseSource === "start") lines.push(`base: ${baseId} (recorded by sev start)`);
+  else if (receipt.baseSource === "head") lines.push(`base: HEAD ${baseId} (earlier commits are not checked; run sev start before a task, or pass --base)`);
+  else lines.push(`base: ${baseId}`);
   lines.push(`risk: ${receipt.riskLevel}${receipt.highRiskAcknowledged ? " (acknowledged)" : ""}`);
   for (const reason of receipt.riskReasons) lines.push(`  - ${reason}`);
   lines.push(`changed files: ${receipt.changedFiles.length}`);
